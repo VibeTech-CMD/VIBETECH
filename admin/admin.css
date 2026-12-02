@@ -871,12 +871,120 @@ button, input, textarea, select { font-family: inherit; }
   font-size: .88rem;
 }
 
-/* Responsividade fina das abas do Painel Master no celular */
-@media (max-width: 680px) {
+/* ---------- Assistente por Áudio & Controles do Estúdio Social ---------- */
+.social-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.voice-assistant-card {
+  border-color: rgba(0, 217, 245, .36);
+  background: linear-gradient(155deg, rgba(8, 30, 58, .92), rgba(5, 11, 24, .95));
+}
+.voice-controls {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: stretch;
+  margin-top: 12px;
+}
+.voice-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+}
+.voice-mic-btn {
+  background: linear-gradient(100deg, #075BCE, #00B4D8);
+  color: #ffffff;
+  font-weight: 700;
+  border: 1px solid rgba(0, 217, 245, .45);
+  box-shadow: 0 8px 22px rgba(8, 123, 255, .28);
+}
+.voice-mic-btn.is-recording {
+  background: linear-gradient(100deg, #dc2626, #ef4444);
+  border-color: #fca5a5;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, .28);
+  animation: vt-rec-pulse 1.2s ease-in-out infinite;
+}
+@keyframes vt-rec-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(239, 68, 68, .35); }
+  50% { box-shadow: 0 0 0 9px rgba(239, 68, 68, .10); }
+}
+.voice-status {
+  margin-top: 10px;
+  font-size: .8rem;
+  color: #8ef7d8;
+}
+.format-hint-bar {
+  margin: -4px 0 14px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(0, 217, 245, .08);
+  border: 1px solid rgba(0, 217, 245, .20);
+  color: #9ddcf0;
+  font-size: .78rem;
+  line-height: 1.45;
+}
+.social-action-bar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+/* Garantia de zero estouro horizontal em todos os grids do /admin */
+.split-layout > *,
+.grid-2 > *,
+.grid-3 > *,
+.kpi-grid > *,
+.chart-grid > *,
+.radar-grid > *,
+.preview-column {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ---------- Responsividade Completa: Tablet (<= 1080px) ---------- */
+@media (max-width: 1080px) {
+  .main-wrap { padding: 16px; }
+  .split-layout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .voice-controls {
+    grid-template-columns: 1fr;
+  }
+  .voice-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .voice-actions .btn { flex: 1 1 200px; }
+  #social-canvas { max-width: 480px; }
+}
+
+/* ---------- Responsividade Completa: Celular (<= 720px) ---------- */
+@media (max-width: 720px) {
+  .main-wrap { padding: 12px 10px; }
   .master-bar { padding: 10px 12px; gap: 10px; }
-  .nav-tabs { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .bar-actions { width: 100%; justify-content: space-between; }
+  .nav-tabs { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+  .bar-actions { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .panel { padding: 16px 14px; border-radius: 16px; }
+  .panel h2 { font-size: 1rem; flex-wrap: wrap; }
+  .grid-2, .grid-3 { grid-template-columns: 1fr; gap: 0; }
+  .radar-grid { grid-template-columns: 1fr; }
+  .preset-bar { gap: 6px; }
+  .preset-pill { padding: 7px 11px; font-size: .78rem; }
+  .social-header-row { flex-direction: column; align-items: stretch; }
+  .social-header-row .btn { width: 100%; }
+  .voice-actions { flex-direction: column; }
+  .voice-actions .btn { width: 100%; flex: none; }
+  .social-action-bar .btn { width: 100%; }
+  .preview-toolbar { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .social-canvas-wrap { padding: 10px; }
+  #social-canvas { max-width: 100%; max-height: none; }
   .doc-contract-header { flex-direction: column; padding: 20px; }
   .doc-contract-ref { text-align: left; }
-  .social-canvas-wrap { padding: 10px; }
 }

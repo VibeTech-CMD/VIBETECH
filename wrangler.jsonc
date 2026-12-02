@@ -19,6 +19,9 @@
       "destination_address": "cleisson.md@gmail.com"
     }
   ],
+  "ai": {
+    "binding": "AI"
+  },
   "triggers": {
     "crons": ["0 12 */2 * *"]
   }

@@ -996,6 +996,17 @@ async function handleApi(request, env, url) {
     return jsonResponse({ ok: true, post }, 201);
   }
 
+  if (path === '/api/social-posts/voice-assist' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const transcript = String(body.transcript || '').trim();
+    if (!transcript) {
+      return jsonResponse({ error: 'Fale ou digite o comando para o assistente interpretar.' }, 400);
+    }
+    const current = body.current && typeof body.current === 'object' ? body.current : {};
+    const adapted = await interpretVoiceToSocialPost(env, transcript, current);
+    return jsonResponse({ ok: true, draft: adapted });
+  }
+
   const socialMatch = path.match(/^\/api\/social-posts\/([a-zA-Z0-9-]+)$/);
   if (socialMatch && method === 'PATCH') {
     const body = await request.json().catch(() => ({}));
@@ -1035,6 +1046,134 @@ async function handleApi(request, env, url) {
   }
 
   return jsonResponse({ error: 'Rota não encontrada.' }, 404);
+}
+
+/* ==================== ASSISTENTE POR VOZ (WORKERS AI + FALLBACK PT-BR) ==================== */
+function detectFormatFromSpeech(text, fallbackFormat) {
+  const lower = String(text || '').toLowerCase();
+  if (/status|whats|zap/.test(lower) && /status|story|stories|vertical/.test(lower)) return 'whatsapp_status';
+  if (/status do whatsapp|status whatsapp|pra status|para status/.test(lower)) return 'whatsapp_status';
+  if (/storie|story|stories|reels|vertical/.test(lower)) return 'story';
+  if (/retrato|4:5|mais alto/.test(lower)) return 'portrait';
+  if (/feed|quadrado|1:1/.test(lower)) return 'square';
+  return fallbackFormat || 'square';
+}
+
+function detectThemeFromSpeech(text, fallbackTheme) {
+  const lower = String(text || '').toLowerCase();
+  if (/esmeralda|verde|teal/.test(lower)) return 'emerald';
+  if (/deep|roxo|indigo|índigo|escuro|minimal/.test(lower)) return 'deepspace';
+  if (/azul|ciano|oficial|padrão|padrao/.test(lower)) return 'vibetech';
+  return fallbackTheme || 'vibetech';
+}
+
+function buildFallbackVoiceDraft(transcript, current) {
+  const clean = String(transcript || '').trim();
+  const format = detectFormatFromSpeech(clean, current.format || 'square');
+  const theme = detectThemeFromSpeech(clean, current.theme || 'vibetech');
+  const words = clean.split(/\s+/);
+  const shortTitle = words.slice(0, 6).join(' ');
+  const rest = words.slice(6).join(' ');
+  const title = shortTitle.length > 3 ? shortTitle : current.title || 'Soluções digitais sob medida';
+  const highlight = rest ? (rest.length > 36 ? `${rest.slice(0, 34).trim()}…` : rest) : 'com padrão VibeTech|CMD.';
+  const subtitle =
+    clean.length > 24
+      ? `${clean.charAt(0).toUpperCase()}${clean.slice(1).slice(0, 145)}${clean.length > 146 ? '…' : ''}`
+      : current.subtitle ||
+        'Projetos exclusivos, rápidos no celular e pensados para gerar contatos reais para o seu negócio.';
+
+  return {
+    format,
+    theme,
+    badge: 'VIBETECH|CMD · SOB MEDIDA',
+    title: title.charAt(0).toUpperCase() + title.slice(1),
+    highlight,
+    subtitle,
+    bullets: [
+      'Design exclusivo alinhado à identidade da sua marca',
+      '100% responsivo no celular, tablet e computador',
+      'Atendimento direto com o desenvolvedor pelo WhatsApp'
+    ],
+    caption: `${clean.charAt(0).toUpperCase()}${clean.slice(1)}\n\nNa VibeTech|CMD desenvolvemos sites modernos, landing pages e sistemas web sob medida para profissionalizar sua presença digital e atrair novos clientes.\n\n👉 Saiba mais em vibetechcmd.com.br, clique no link da bio ou fale direto com o desenvolvedor pelo WhatsApp (22) 99916-2793!\n\n#VibeTechCMD #CriacaoDeSites #WebDesign #PresencaDigital #NegociosOnline`,
+    assistant_note: 'Adaptei sua fala para uma publicação no padrão VibeTech|CMD.'
+  };
+}
+
+async function interpretVoiceToSocialPost(env, transcript, current) {
+  const detectedFormat = detectFormatFromSpeech(transcript, current.format || 'square');
+  const detectedTheme = detectThemeFromSpeech(transcript, current.theme || 'vibetech');
+
+  if (env.AI && typeof env.AI.run === 'function') {
+    try {
+      const systemPrompt = [
+        'Você é o diretor criativo e copywriter oficial da VibeTech|CMD (estúdio de criação de sites, landing pages, web design, aplicativos e sistemas web de Cleisson Martins Diogo, Macaé/RJ, site vibetechcmd.com.br, WhatsApp (22) 99916-2793).',
+        'O usuário vai falar um comando em áudio (português do Brasil) pedindo para criar ou adaptar uma publicação para Instagram Feed, Instagram Stories ou Status do WhatsApp.',
+        'REGRAS OBRIGATÓRIAS:',
+        '1. Nunca coloque botão clicável falso para Instagram Feed — coloque o CTA detalhado na legenda (caption) direcionando para vibetechcmd.com.br, link da bio e WhatsApp (22) 99916-2793.',
+        '2. Responda EXCLUSIVAMENTE com um objeto JSON válido (sem markdown, sem ```json, sem texto fora do JSON) contendo exatamente estas chaves:',
+        '   "format": "square" | "portrait" | "story" | "whatsapp_status"',
+        '   "theme": "vibetech" | "emerald" | "deepspace"',
+        '   "badge": string curta em MAIÚSCULAS (máx 32 caracteres)',
+        '   "title": primeira parte impactante do título (máx 38 caracteres)',
+        '   "highlight": continuação do título em destaque colorido (máx 34 caracteres)',
+        '   "subtitle": texto de apoio claro e persuasivo (máx 145 caracteres)',
+        '   "bullets": array com EXATAMENTE 3 tópicos curtos de benefício (máx 62 caracteres cada)',
+        '   "caption": legenda completa para Instagram/WhatsApp com emojis moderados, detalhamento do serviço, link vibetechcmd.com.br, WhatsApp (22) 99916-2793 e 6 hashtags relevantes',
+        '   "assistant_note": 1 frase curta em português confirmando o que você adaptou.'
+      ].join('\n');
+
+      const userPrompt = JSON.stringify({
+        comando_de_voz: transcript,
+        estado_atual: {
+          format: current.format || 'square',
+          theme: current.theme || 'vibetech',
+          title: current.title || '',
+          highlight: current.highlight || '',
+          subtitle: current.subtitle || ''
+        },
+        formato_sugerido: detectedFormat,
+        tema_sugerido: detectedTheme
+      });
+
+      const aiRes = await env.AI.run('@cf/meta/llama-3.1-8b-instruct', {
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ],
+        max_tokens: 700,
+        temperature: 0.45
+      });
+
+      const rawText = String(aiRes && (aiRes.response || aiRes.result || '')).trim();
+      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]);
+        const validFormats = ['square', 'portrait', 'story', 'whatsapp_status'];
+        const validThemes = ['vibetech', 'emerald', 'deepspace'];
+        const bullets = Array.isArray(parsed.bullets)
+          ? parsed.bullets.map((b) => String(b || '').trim()).filter(Boolean).slice(0, 3)
+          : [];
+
+        if (parsed.title && bullets.length) {
+          return {
+            format: validFormats.includes(parsed.format) ? parsed.format : detectedFormat,
+            theme: validThemes.includes(parsed.theme) ? parsed.theme : detectedTheme,
+            badge: String(parsed.badge || 'VIBETECH|CMD').trim().slice(0, 42),
+            title: String(parsed.title || '').trim().slice(0, 56),
+            highlight: String(parsed.highlight || '').trim().slice(0, 50),
+            subtitle: String(parsed.subtitle || '').trim().slice(0, 180),
+            bullets,
+            caption: String(parsed.caption || '').trim(),
+            assistant_note: String(parsed.assistant_note || 'Publicação adaptada pela IA a partir do seu áudio.').trim()
+          };
+        }
+      }
+    } catch {
+      // Cai para o fallback inteligente em caso de limite ou erro transitório
+    }
+  }
+
+  return buildFallbackVoiceDraft(transcript, current);
 }
 
 /* ==================== RADAR AUTOMÁTICO DE PAUTAS (CRON A CADA 2 DIAS) ==================== */

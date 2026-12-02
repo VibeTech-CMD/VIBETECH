@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/admin/admin.css?v=20261201">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261201b">
 </head>
 <body>
   <!-- ==================== LOGIN MASTER ==================== -->
@@ -387,11 +387,11 @@
 
       <!-- ==================== ESTÚDIO SOCIAL & RADAR AUTOMÁTICO (A CADA 2 DIAS) ==================== -->
       <section id="tab-social" class="tab-view is-hidden no-print">
-        <div class="panel" style="margin-bottom:18px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div class="panel" style="margin-bottom:16px;">
+          <div class="social-header-row">
             <div>
               <h2 style="margin:0 0 4px;">🎨 Estúdio Social VibeTech|CMD — Posts &amp; Propagandas</h2>
-              <p style="margin:0;color:#9eb0c8;font-size:.86rem;">Crie artes prontas em alta resolução (1080p) no padrão visual da VibeTech para Instagram e Status do WhatsApp — sem precisar do Canva.</p>
+              <p style="margin:0;color:#9eb0c8;font-size:.86rem;">Crie artes em alta resolução (1080p) sob medida para Instagram Feed, Stories e Status do WhatsApp — falando por voz ou usando os modelos prontos.</p>
             </div>
             <button type="button" class="btn btn-primary btn-sm" id="btn-soc-generate">🔄 Analisar Tendências e Gerar Pauta Agora</button>
           </div>
@@ -404,16 +404,35 @@
           </div>
         </div>
 
+        <!-- Assistente Criativo por Áudio -->
+        <div class="panel voice-assistant-card" style="margin-bottom:18px;">
+          <div class="voice-head">
+            <div>
+              <h2 style="margin:0 0 4px;">🎙️ Assistente Criativo por Áudio (IA)</h2>
+              <p style="margin:0;color:#9eb0c8;font-size:.84rem;">Fale naturalmente o que você quer publicar (ex.: <em>"Cria um post pro feed falando de sites rápidos para clínicas em Macaé"</em> ou <em>"Adapta para Status do WhatsApp no tema esmeralda"</em>) e o assistente monta a arte e a legenda automaticamente.</p>
+            </div>
+          </div>
+          <div class="voice-controls">
+            <textarea class="textarea" id="soc-voice-input" rows="2" placeholder="Clique em 'Falar Ideia do Post' e fale normalmente — ou digite seu pedido aqui..."></textarea>
+            <div class="voice-actions">
+              <button type="button" class="btn voice-mic-btn" id="btn-soc-mic">🎙️ Falar Ideia do Post</button>
+              <button type="button" class="btn btn-primary" id="btn-soc-voice-apply">✨ Interpretar e Montar Arte</button>
+            </div>
+          </div>
+          <div class="voice-status" id="soc-voice-status">Pronto para ouvir. Funciona no celular, tablet e computador.</div>
+        </div>
+
         <div class="split-layout">
           <div class="panel">
             <h2 style="margin-bottom:14px;">Personalizar Arte &amp; Legenda</h2>
             <div class="grid-2">
               <div class="field">
-                <label for="soc-format">Formato da Imagem</label>
+                <label for="soc-format">Rede Social / Formato</label>
                 <select class="select" id="soc-format">
                   <option value="square">Instagram Feed Quadrado (1080×1080)</option>
                   <option value="portrait">Instagram Feed Retrato 4:5 (1080×1350)</option>
-                  <option value="story">Stories / Status WhatsApp (1080×1920)</option>
+                  <option value="story">Instagram Stories (1080×1920)</option>
+                  <option value="whatsapp_status">Status do WhatsApp (1080×1920)</option>
                 </select>
               </div>
               <div class="field">
@@ -425,6 +444,7 @@
                 </select>
               </div>
             </div>
+            <p class="format-hint-bar" id="soc-format-hint">Sem botão clicável na arte · Site e WhatsApp limpos no rodapé · Detalhes e CTA na legenda</p>
 
             <div class="grid-2">
               <div class="field"><label for="soc-badge">Selo Superior (Badge)</label><input class="input" id="soc-badge"></div>
@@ -439,14 +459,12 @@
             <div class="field"><label for="soc-b2">Tópico 2 (Card)</label><input class="input" id="soc-b2"></div>
             <div class="field"><label for="soc-b3">Tópico 3 (Card)</label><input class="input" id="soc-b3"></div>
 
-            <div class="field"><label for="soc-cta">Texto do Botão (CTA na Arte)</label><input class="input" id="soc-cta"></div>
-
             <div class="field">
-              <label for="soc-caption">Legenda Pronta + Hashtags (para copiar e colar)</label>
-              <textarea class="textarea" id="soc-caption" rows="5"></textarea>
+              <label for="soc-caption">Descrição / Legenda Completa + Link na Bio &amp; Hashtags</label>
+              <textarea class="textarea" id="soc-caption" rows="6"></textarea>
             </div>
 
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+            <div class="social-action-bar">
               <button type="button" class="btn btn-success" id="btn-soc-download">⬇ Baixar Imagem PNG (1080p)</button>
               <button type="button" class="btn btn-primary" id="btn-soc-copy-caption">📋 Copiar Legenda</button>
               <button type="button" class="btn btn-secondary" id="btn-soc-save">💾 Salvar na Biblioteca</button>
@@ -465,7 +483,7 @@
         </div>
 
         <div class="panel" style="margin-top:20px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+          <div class="social-header-row" style="margin-bottom:14px;">
             <div>
               <h2 style="margin:0 0 4px;">🤖 Radar de Pautas Automáticas (Ciclo a cada 2 dias)</h2>
               <p style="margin:0;color:#9eb0c8;font-size:.84rem;">A cada 2 dias às 09h, o sistema analisa tendências digitais na web e prepara uma sugestão interna aqui para você aprovar, gerar o PNG e postar quando quiser.</p>
@@ -519,8 +537,8 @@
   </div>
 
   <div class="toast" id="admin-toast" role="status" aria-live="polite"></div>
-  <script src="/admin/prd-data.js?v=20261201" defer></script>
-  <script src="/admin/admin.js?v=20261201" defer></script>
-  <script src="/admin/social-studio.js?v=20261201" defer></script>
+  <script src="/admin/prd-data.js?v=20261201b" defer></script>
+  <script src="/admin/admin.js?v=20261201b" defer></script>
+  <script src="/admin/social-studio.js?v=20261201b" defer></script>
 </body>
 </html>
