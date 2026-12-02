@@ -180,13 +180,18 @@
   let savedPosts = [];
   let initialized = false;
 
-  // Estado de gravação (suporta SpeechRecognition + MediaRecorder/Whisper fallback)
+  // Estado de gravação (suporta SpeechRecognition contínuo 10s/5s + MediaRecorder/Whisper fallback)
   let recognition = null;
   let mediaRecorder = null;
   let mediaStream = null;
   let audioChunks = [];
   let recordingMode = null; // 'speech' | 'whisper' | null
+  let keepListening = false;
+  let hasSpokenYet = false;
+  let silenceTimer = null;
   let finalTranscriptBuffer = '';
+  const INITIAL_WAIT_MS = 10000; // 10s aguardando você começar a falar
+  const SILENCE_AFTER_SPEECH_MS = 5000; // 5s de silêncio após parar de falar para concluir
 
   const $ = (id) => document.getElementById(id);
 
@@ -994,7 +999,24 @@
     }
   }
 
-  function stopAnyRecording() {
+  function clearSilenceTimer() {
+    if (silenceTimer) {
+      clearTimeout(silenceTimer);
+      silenceTimer = null;
+    }
+  }
+
+  function scheduleAutoFinish(ms) {
+    clearSilenceTimer();
+    silenceTimer = setTimeout(() => {
+      if (!recordingMode) return;
+      finishRecordingSession();
+    }, ms);
+  }
+
+  function finishRecordingSession() {
+    keepListening = false;
+    clearSilenceTimer();
     if (recordingMode === 'speech' && recognition) {
       try { recognition.stop(); } catch {}
     } else if (recordingMode === 'whisper' && mediaRecorder && mediaRecorder.state !== 'inactive') {
@@ -1002,15 +1024,21 @@
     }
   }
 
+  function stopAnyRecording() {
+    finishRecordingSession();
+  }
+
   function startWhisperAudioRecording(stream) {
     mediaStream = stream;
     audioChunks = [];
     recordingMode = 'whisper';
+    keepListening = true;
     try {
       mediaRecorder = new MediaRecorder(stream);
     } catch {
       stream.getTracks().forEach((t) => t.stop());
       recordingMode = null;
+      keepListening = false;
       setVoiceStatus('Gravação indisponível neste navegador. Digite seu pedido no campo acima.', true);
       return;
     }
@@ -1020,6 +1048,8 @@
     };
 
     mediaRecorder.onstop = async () => {
+      clearSilenceTimer();
+      keepListening = false;
       updateMicUi(false);
       recordingMode = null;
       if (mediaStream) {
@@ -1050,13 +1080,12 @@
 
     mediaRecorder.start();
     updateMicUi(true);
-    setVoiceStatus('🎙️ Gravando áudio... fale sua ideia e clique em "Parar e Interpretar Áudio" quando terminar.');
+    setVoiceStatus('🎙️ Gravando áudio... fale com calma e clique em "Parar e Interpretar Áudio" quando terminar.');
   }
 
   function startLiveRecordingWithStream(stream) {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      // Fallback universal via MediaRecorder + Cloudflare Workers AI Whisper!
       startWhisperAudioRecording(stream);
       return;
     }
@@ -1065,59 +1094,109 @@
     stream.getTracks().forEach((t) => t.stop());
 
     finalTranscriptBuffer = '';
+    hasSpokenYet = false;
+    keepListening = true;
     const inputEl = $('soc-voice-input');
     if (inputEl) inputEl.value = '';
 
-    recognition = new SpeechRec();
-    recognition.lang = 'pt-BR';
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recordingMode = 'speech';
+    const launchRecognitionInstance = () => {
+      if (!keepListening) return;
+      recognition = new SpeechRec();
+      recognition.lang = 'pt-BR';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recordingMode = 'speech';
 
-    recognition.onstart = () => {
-      updateMicUi(true);
-      setVoiceStatus('🎙️ Ouvindo... fale normalmente e clique em "Parar e Interpretar Áudio" ao finalizar.');
-    };
-
-    recognition.onresult = (event) => {
-      let interim = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const piece = event.results[i][0].transcript;
-        if (event.results[i].isFinal) {
-          finalTranscriptBuffer += `${piece} `;
-        } else {
-          interim += piece;
+      recognition.onstart = () => {
+        updateMicUi(true);
+        if (!hasSpokenYet) {
+          setVoiceStatus('🎙️ Ouvindo... pode falar com calma (aguarda até 10s e conclui após 5s em silêncio).');
+          scheduleAutoFinish(INITIAL_WAIT_MS);
         }
-      }
-      if (inputEl) inputEl.value = `${finalTranscriptBuffer}${interim}`.trim();
-    };
+      };
 
-    recognition.onerror = (event) => {
-      const errCode = event && event.error ? event.error : 'unknown';
-      recordingMode = null;
-      updateMicUi(false);
-      if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
-        openMicModal('denied');
-      } else {
+      recognition.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const piece = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscriptBuffer += `${piece} `;
+          } else {
+            interim += piece;
+          }
+        }
+        const combined = `${finalTranscriptBuffer}${interim}`.trim();
+        if (combined) {
+          hasSpokenYet = true;
+          if (inputEl) inputEl.value = combined;
+          setVoiceStatus('🎙️ Captando sua fala... concluirá automaticamente após 5s de silêncio ou ao clicar em Parar.');
+          scheduleAutoFinish(SILENCE_AFTER_SPEECH_MS);
+        }
+      };
+
+      recognition.onerror = async (event) => {
+        const errCode = event && event.error ? event.error : 'unknown';
+        // Ignora pausas curtas ('no-speech' / 'aborted') para não cortar sua fala em 2 segundos!
+        if (errCode === 'no-speech' || errCode === 'aborted') {
+          return;
+        }
+        if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+          keepListening = false;
+          clearSilenceTimer();
+          recordingMode = null;
+          updateMicUi(false);
+          openMicModal('denied');
+          return;
+        }
+        // Se o ditado nativo falhar por rede/serviço, troca automaticamente para gravação Whisper IA!
+        if (errCode === 'network' && !hasSpokenYet) {
+          keepListening = false;
+          clearSilenceTimer();
+          recordingMode = null;
+          try {
+            const fallbackStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            startWhisperAudioRecording(fallbackStream);
+            return;
+          } catch {}
+        }
+        keepListening = false;
+        clearSilenceTimer();
+        recordingMode = null;
+        updateMicUi(false);
         setVoiceStatus('Falha no ditado nativo. Clique novamente ou digite seu pedido acima.', true);
+      };
+
+      recognition.onend = () => {
+        // Se ainda estamos dentro da janela de escuta (10s iniciais ou 5s pós-fala), reinicia silenciosamente!
+        if (keepListening) {
+          setTimeout(() => {
+            if (keepListening) launchRecognitionInstance();
+          }, 120);
+          return;
+        }
+        clearSilenceTimer();
+        recordingMode = null;
+        updateMicUi(false);
+        const text = ($('soc-voice-input')?.value || '').trim();
+        if (text) {
+          runVoiceAssistant();
+        } else {
+          setVoiceStatus('Nenhuma fala detectada em 10 segundos. Clique em "Falar Ideia do Post" para tentar novamente.');
+        }
+      };
+
+      try {
+        recognition.start();
+      } catch {
+        keepListening = false;
+        clearSilenceTimer();
+        recordingMode = null;
+        updateMicUi(false);
+        setVoiceStatus('Não foi possível iniciar o microfone. Tente novamente.', true);
       }
     };
 
-    recognition.onend = () => {
-      const wasSpeech = recordingMode === 'speech';
-      recordingMode = null;
-      updateMicUi(false);
-      const text = ($('soc-voice-input')?.value || '').trim();
-      if (wasSpeech && text) runVoiceAssistant();
-    };
-
-    try {
-      recognition.start();
-    } catch {
-      recordingMode = null;
-      updateMicUi(false);
-      setVoiceStatus('Não foi possível iniciar o microfone. Tente novamente.', true);
-    }
+    launchRecognitionInstance();
   }
 
   async function requestMicAndRecordDirect() {
