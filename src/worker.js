@@ -1020,31 +1020,48 @@ async function handleApi(request, env, url) {
     }
     const body = await request.json().catch(() => ({}));
     const rawPrompt = String(body.prompt || '').trim();
-    const format = String(body.format || 'square');
-    const isVertical = format === 'story' || format === 'whatsapp_status';
     const fallbackTopic = String(body.topic || 'modern web design and digital studio').trim();
     const qualitySuffix =
-      ', ultra crisp 8k digital art, razor sharp clean details, cinematic studio lighting, deep dark navy blue with subtle cyan and emerald accents, smooth gradients, high contrast, zero text, no letters, no numbers, no watermark';
-    const basePrompt = rawPrompt || `Futuristic minimalist digital studio background representing ${fallbackTopic}`;
-    const finalPrompt = `${basePrompt}${qualitySuffix}`.slice(0, 620);
+      ', ultra crisp 8k editorial digital art, razor sharp clean details, cinematic studio lighting, deep dark navy blue with subtle cyan and emerald light accents, smooth gradients, high contrast, zero text, no letters, no numbers, no watermark';
+    const basePrompt = rawPrompt || `Futuristic minimalist digital studio visual representing ${fallbackTopic}`;
+    const finalPrompt = `${basePrompt}${qualitySuffix}`.slice(0, 900);
 
+    // 1ª tentativa: Flux 1 Schnell (schema oficial exato: prompt + steps até 8)
     try {
       const res = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
         prompt: finalPrompt,
-        num_steps: 8,
-        width: isVertical ? 768 : 1024,
-        height: isVertical ? 1280 : 1024
+        steps: 8
       });
       if (res && typeof res.image === 'string' && res.image.length > 100) {
-        return jsonResponse({ ok: true, dataUrl: `data:image/jpeg;base64,${res.image}` });
+        return jsonResponse({ ok: true, model: 'flux-1-schnell', dataUrl: `data:image/jpeg;base64,${res.image}` });
       }
-      throw new Error('Resposta de imagem vazia.');
+    } catch {
+      // Cai para fallback SDXL
+    }
+
+    // 2ª tentativa (fallback automático): Stable Diffusion XL Base 1.0
+    try {
+      const sdxlRes = await env.AI.run('@cf/stabilityai/stable-diffusion-xl-base-1.0', {
+        prompt: finalPrompt
+      });
+      const buf = await new Response(sdxlRes).arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+      }
+      if (bytes.length > 100) {
+        return jsonResponse({ ok: true, model: 'sdxl', dataUrl: `data:image/png;base64,${btoa(bin)}` });
+      }
     } catch (err) {
       return jsonResponse(
         { error: `Não foi possível gerar a imagem IA agora (${String(err && err.message ? err.message : err)}).` },
         500
       );
     }
+
+    return jsonResponse({ error: 'Resposta de imagem vazia. Tente novamente.' }, 500);
   }
 
   if (path === '/api/social-posts/transcribe' && method === 'POST') {
@@ -1221,6 +1238,21 @@ function extractJsonObject(aiRes) {
   }
 }
 
+function cleanCopyText(str, keepNewlines = false) {
+  let out = String(str || '')
+    .replace(/<\/?[a-z][^>]*>/gi, '') // remove <b>, </b>, <br>, <strong> etc.
+    .replace(/\*\*|__|~~|`/g, '') // remove markdown **negrito**
+    .replace(/\uFFFD/g, '')
+    .replace(/\bcom templates? gen[ée]ricos?\b/gi, 'sem templates genéricos')
+    .replace(/\bvibe\s*code\b/gi, 'VibeTech|CMD');
+  if (!keepNewlines) {
+    out = out.replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ');
+  } else {
+    out = out.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+  }
+  return out.trim();
+}
+
 async function interpretVoiceToSocialPost(env, transcript, current, opts = {}) {
   const freshMode = Boolean(opts.freshMode);
   const tone = String(opts.tone || 'afiado');
@@ -1257,16 +1289,18 @@ async function interpretVoiceToSocialPost(env, transcript, current, opts = {}) {
     `PERSONALIDADE ATIVA: ${toneGuide}`,
     '',
     'REGRAS DE OURO (INVIOLÁVEIS):',
-    '1. NUNCA copie, repita ou cole literalmente a frase falada pelo usuário como texto da publicação! Analise palavra por palavra para captar a intenção, o subtexto, o público-alvo e o conceito central — e então ESCREVA copy 100% ORIGINAL e magnética.',
-    '2. Corrija naturalmente eventuais deslizes fonéticos do microfone (ex.: "vibe tec" → "VibeTech|CMD", "uatsap" → "WhatsApp", "estoris" → "Stories").',
-    '3. Instagram Feed ("square" ou "portrait"): sem botão clicável falso na arte; toda a chamada para ação detalhada vai na legenda (caption) apontando para vibetechcmd.com.br, link da bio e WhatsApp (22) 99916-2793.',
-    '4. Status do WhatsApp ("whatsapp_status"): nunca escreva "responda este status". Deixe footer_note vazio ("").',
-    '5. Quantidade de tópicos ("bullets"): respeite exatamente o que o usuário pedir (de 0 até 6). No formato vertical ("whatsapp_status" ou "story") em layout "padrao" ou "ferramentas", crie POR PADRÃO 5 ou 6 tópicos bem variados (incluindo sites de vendas, portfólios, sites institucionais, web apps e sistemas sob medida) para preencher bem a tela sem deixar espaços vazios! Se o usuário pedir um aviso/mini texto sem tópicos, use layout_style "comunicado" e bullets [].',
-    '6. Se "modo_criacao_do_zero" for true, ignore completamente qualquer texto anterior e crie uma ideia 100% nova e autoral. Se for false e o usuário pedir um ajuste pontual (ex.: "muda só o título", "coloca mais 2 tópicos"), evolua o estado atual.',
-    '7. Gere também um "image_prompt" em INGLÊS (máx 300 chars) descrevendo uma arte de fundo futurista/editorial sem texto, no estilo visual da VibeTech (dark navy, cyan/emerald glow, clean composition) conectada ao tema do post, para o gerador Flux 1 Schnell.',
+    '1. NUNCA copie, repita ou cole literalmente a frase falada pelo usuário! Analise palavra por palavra para captar a intenção, o subtexto, o público-alvo e o conceito central — e então ESCREVA copy 100% ORIGINAL, humana, criativa e magnética.',
+    '2. NUNCA use tags HTML (como <b>, </b>, <br>) nem asteriscos de Markdown (**texto**) em NENHUM campo do JSON — escreva texto puro limpo!',
+    '3. Corrija naturalmente eventuais deslizes fonéticos do microfone (ex.: "vibe tec" → "VibeTech|CMD", "uatsap" → "WhatsApp", "estoris" → "Stories").',
+    '4. Instagram Feed ("square" ou "portrait"): sem botão clicável falso na arte; toda a chamada para ação detalhada vai na legenda (caption) apontando para vibetechcmd.com.br, link da bio e WhatsApp (22) 99916-2793.',
+    '5. Status do WhatsApp ("whatsapp_status"): nunca escreva "responda este status". Deixe footer_note vazio ("").',
+    '6. Quantidade de tópicos ("bullets"): respeite exatamente o que o usuário pedir (de 0 até 6). No formato vertical ("whatsapp_status" ou "story") em layout "padrao" ou "ferramentas", crie POR PADRÃO 5 ou 6 tópicos bem variados (incluindo sites de vendas, portfólios, sites institucionais exclusivos, web apps e sistemas sob medida) para preencher bem a tela sem deixar espaços vazios! Se o usuário pedir um aviso/mini texto sem tópicos, use layout_style "comunicado" e bullets [].',
+    '7. Se "modo_criacao_do_zero" for true, ignore completamente qualquer texto anterior e crie uma ideia 100% nova e autoral. Se for false e o usuário pedir um ajuste pontual (ex.: "muda só o título", "coloca mais 2 tópicos"), evolua o estado atual.',
+    '8. Gere também um "image_prompt" em INGLÊS (máx 300 chars) descrevendo uma cena/arte futurista limpa SEM TEXTO, no estilo visual da VibeTech (dark navy, cyan/emerald glow, clean composition) conectada ao tema do post.',
     '',
-    'RETORNE EXCLUSIVAMENTE UM JSON VÁLIDO (sem texto fora do JSON) com estas chaves exatas:',
+    'RETORNE EXCLUSIVAMENTE UM JSON VÁLIDO (pense primeiro em "creative_analysis", depois gere a arte e a legenda) com estas chaves exatas:',
     '{',
+    '  "creative_analysis": "2 frases curtas explicando o conceito real que você captou da fala, o público-alvo e por que esse ângulo vai chamar atenção.",',
     '  "format": "square" | "portrait" | "story" | "whatsapp_status",',
     '  "theme": "vibetech" | "emerald" | "deepspace",',
     '  "layout_style": "padrao" | "comunicado" | "vitrine_site" | "ferramentas",',
@@ -1277,9 +1311,8 @@ async function interpretVoiceToSocialPost(env, transcript, current, opts = {}) {
     '  "bullets": ["Ponto original 1", "Ponto original 2", "..."],',
     '  "footer_note": "Mais detalhes na legenda" (ou "" no Status WhatsApp),',
     '  "caption": "Legenda persuasiva, independente e complementar à arte (com \\n, emojis moderados, vibetechcmd.com.br, WhatsApp (22) 99916-2793 e 6 hashtags)",',
-    '  "image_prompt": "Clean English prompt for Flux 1 Schnell background matching the concept, dark navy and glowing cyan/teal aesthetic, no text, no letters",',
-    '  "creative_analysis": "2 frases curtas explicando o conceito que você captou da fala e por que esse gancho chama atenção.",',
-    '  "assistant_note": "1 frase curta e animada confirmando o que você criou."',
+    '  "image_prompt": "Clean English prompt for Flux background matching the concept, dark navy and glowing cyan/teal aesthetic, no text, no letters",',
+    '  "assistant_note": "1 frase curta confirmando o que você criou."',
     '}'
   ].join('\n');
 
@@ -1338,25 +1371,25 @@ async function interpretVoiceToSocialPost(env, transcript, current, opts = {}) {
   const validThemes = ['vibetech', 'emerald', 'deepspace'];
   const validLayouts = ['padrao', 'comunicado', 'vitrine_site', 'ferramentas'];
   const bullets = Array.isArray(parsed.bullets)
-    ? parsed.bullets.map((b) => String(b || '').trim()).filter(Boolean).slice(0, 6)
+    ? parsed.bullets.map((b) => cleanCopyText(b)).filter(Boolean).slice(0, 6)
     : [];
 
   return {
     format: validFormats.includes(parsed.format) ? parsed.format : detectedFormat,
     theme: validThemes.includes(parsed.theme) ? parsed.theme : detectedTheme,
     layout_style: validLayouts.includes(parsed.layout_style) ? parsed.layout_style : detectedLayout,
-    badge: String(parsed.badge || 'VIBETECH|CMD').trim().slice(0, 44),
-    title: String(parsed.title || '').trim().slice(0, 60),
-    highlight: String(parsed.highlight || '').trim().slice(0, 54),
-    subtitle: String(parsed.subtitle || '').trim().slice(0, 260),
+    badge: cleanCopyText(parsed.badge || 'VIBETECH|CMD').slice(0, 44),
+    title: cleanCopyText(parsed.title || '').slice(0, 60),
+    highlight: cleanCopyText(parsed.highlight || '').slice(0, 54),
+    subtitle: cleanCopyText(parsed.subtitle || '').slice(0, 260),
     bullets,
-    footer_note: parsed.footer_note !== undefined ? String(parsed.footer_note).trim().slice(0, 60) : undefined,
-    caption: String(parsed.caption || '').trim(),
-    image_prompt: String(parsed.image_prompt || '').trim().slice(0, 450),
-    creative_analysis: String(parsed.creative_analysis || '').trim().slice(0, 360),
-    assistant_note: String(
+    footer_note: parsed.footer_note !== undefined ? cleanCopyText(parsed.footer_note).slice(0, 60) : undefined,
+    caption: cleanCopyText(parsed.caption || '', true),
+    image_prompt: cleanCopyText(parsed.image_prompt || '').slice(0, 450),
+    creative_analysis: cleanCopyText(parsed.creative_analysis || '').slice(0, 360),
+    assistant_note: cleanCopyText(
       parsed.assistant_note || 'Conceito interpretado pela IA (Llama 3.3 70B) e publicação original gerada!'
-    ).trim()
+    )
   };
 }
 
