@@ -1004,11 +1004,41 @@ async function handleApi(request, env, url) {
       return jsonResponse({ error: 'Fale ou digite o comando para o assistente interpretar.' }, 400);
     }
     const current = body.current && typeof body.current === 'object' ? body.current : {};
+    const freshMode = Boolean(body.freshMode);
+    const tone = String(body.tone || 'afiado').trim();
     try {
-      const adapted = await interpretVoiceToSocialPost(env, transcript, current);
+      const adapted = await interpretVoiceToSocialPost(env, transcript, current, { freshMode, tone });
       return jsonResponse({ ok: true, draft: adapted });
     } catch (err) {
       return jsonResponse({ error: String(err && err.message ? err.message : 'Erro ao interpretar ideia com IA.') }, 500);
+    }
+  }
+
+  if (path === '/api/social-posts/generate-image' && method === 'POST') {
+    if (!env.AI || typeof env.AI.run !== 'function') {
+      return jsonResponse({ error: 'Workers AI indisponível neste ambiente.' }, 503);
+    }
+    const body = await request.json().catch(() => ({}));
+    const rawPrompt = String(body.prompt || '').trim();
+    const fallbackTopic = String(body.topic || 'modern web design and digital studio').trim();
+    const finalPrompt =
+      rawPrompt ||
+      `Ultra-clean futuristic digital agency visual about ${fallbackTopic}, deep dark navy blue background, subtle glowing cyan and emerald light accents, sleek minimalist 3D glassmorphism, high contrast, studio lighting, zero text, no letters, no watermark`;
+
+    try {
+      const res = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
+        prompt: finalPrompt.slice(0, 500),
+        num_steps: 4
+      });
+      if (res && typeof res.image === 'string' && res.image.length > 100) {
+        return jsonResponse({ ok: true, dataUrl: `data:image/jpeg;base64,${res.image}` });
+      }
+      throw new Error('Resposta de imagem vazia.');
+    } catch (err) {
+      return jsonResponse(
+        { error: `Não foi possível gerar a imagem IA agora (${String(err && err.message ? err.message : err)}).` },
+        500
+      );
     }
   }
 
@@ -1186,7 +1216,9 @@ function extractJsonObject(aiRes) {
   }
 }
 
-async function interpretVoiceToSocialPost(env, transcript, current) {
+async function interpretVoiceToSocialPost(env, transcript, current, opts = {}) {
+  const freshMode = Boolean(opts.freshMode);
+  const tone = String(opts.tone || 'afiado');
   const detectedFormat = detectFormatFromSpeech(transcript, current.format || 'square');
   const detectedTheme = detectThemeFromSpeech(transcript, current.theme || 'vibetech');
   const detectedLayout = detectLayoutFromSpeech(transcript, current.layout_style || 'padrao');
@@ -1195,53 +1227,70 @@ async function interpretVoiceToSocialPost(env, transcript, current) {
     throw new Error('Serviço de IA (Workers AI) não está ativo neste ambiente.');
   }
 
+  const toneGuide = {
+    afiado:
+      'TOM AFIADO, DINÂMICO E "SACANA NA MEDIDA CERTA": use ganchos inteligentes que mexem com a dor real do empresário (ex.: perder clientes no Google, depender só de rede social, parecer amador perto do concorrente), provocações leves e espirituosas, linguagem viva de quem entende de marketing e vendas — ZERO clichê corporativo chato ou robótico!',
+    autoridade:
+      'TOM EXECUTIVO E DE AUTORIDADE: elegante, técnico na medida certa, transmitindo solidez, exclusividade e alto valor percebido.',
+    conversao:
+      'TOM DIRETO DE CONVERSÃO E PROPAGANDA: foco total em oferta clara, benefícios concretos, urgência elegante e chamada para ação forte na legenda.',
+    didatico:
+      'TOM DIDÁTICO E DE BASTIDORES: educativo, curioso e envolvente, mostrando ferramentas, processos ou sites reais que despertam desejo de contratar a VibeTech|CMD.'
+  }[tone] || 'TOM AFIADO, DINÂMICO E PERSUASIVO.';
+
   const systemPrompt = [
-    'Você é o Diretor Criativo, Estrategista de Marketing Digital e Copywriter Sênior da VibeTech|CMD (estúdio de criação de sites, landing pages, web design, aplicativos e sistemas web de Cleisson Martins Diogo, Macaé/RJ, site vibetechcmd.com.br, WhatsApp (22) 99916-2793).',
-    'O proprietário (Cleisson) vai falar ou digitar uma ideia solta, um conceito ou um pedido em português do Brasil.',
+    'Você é o Diretor Criativo, Estrategista de Propaganda e Copywriter Sênior oficial da VibeTech|CMD.',
     '',
-    'SUA MISSÃO PRINCIPAL (REGRA DE OURO):',
-    '- NUNCA copie, repita ou cole a frase falada pelo usuário como texto da publicação!',
-    '- INTERPRETE profundamente o conceito central, o público-alvo, a dor do cliente e o objetivo comercial por trás do que ele falou.',
-    '- A partir dessa interpretação, CRIE uma publicação 100% ORIGINAL, criativa, magnética e persuasiva, com textos independentes e conectados entre si (arte + legenda complementar).',
-    '- Se o ditado de voz tiver erros fonéticos (ex.: "vibe tec", "uatsap", "estoris"), entenda a intenção real e escreva em português impecável.',
+    'BASE DE CONHECIMENTO OFICIAL DA VIBETECH|CMD (SEMPRE PRESENTE NO SEU CONTEXTO):',
+    '- Marca: VibeTech|CMD | Fundador e Desenvolvedor: Cleisson Martins Diogo | Base: Macaé/RJ | Atendimento para todo o Brasil.',
+    '- Site oficial: vibetechcmd.com.br | WhatsApp direto com o desenvolvedor: (22) 99916-2793.',
+    '- O que criamos: sites institucionais exclusivos, landing pages de alta conversão, web design sob medida, aplicativos web, sistemas internos personalizados, otimização SEO para aparecer no Google, performance extrema no celular e automações comerciais.',
+    '- Diferenciais reais: nada de templates genéricos copiados, visual dark/moderno ou personalizado para cada marca, atendimento direto com quem programa (sem robôs nem intermediários), infraestrutura global Cloudflare (rápida e segura), Briefing Interativo online e transparência total.',
+    '- Ferramentas e projetos que criamos/usamos: ecossistema interno próprio (orçamentos, contratos com chancela, CRM/Kanban, Estúdio Social com IA, Radar Diário), sites reais como 4Ever Cerimonial, vitrines protegidas com marca d\'água, Cloudflare Workers/D1/AI.',
+    '- Sempre que o usuário citar qualquer outro site, ferramenta, nicho de negócio ou ideia solta, conecte isso de forma inteligente à autoridade e aos serviços da VibeTech|CMD.',
     '',
-    'REGRAS DE FORMATO E REDES SOCIAIS:',
-    '1. Instagram Feed ("square" ou "portrait"): não existe botão clicável na imagem — coloque a chamada para ação completa na legenda (caption) direcionando para vibetechcmd.com.br, link da bio e WhatsApp (22) 99916-2793.',
-    '2. Status do WhatsApp ("whatsapp_status"): nunca escreva "responda este status". Deixe footer_note vazio ("") ou bem discreto.',
-    '3. Quantidade de tópicos ("bullets"): respeite o que o usuário pedir (de 0 até 6 tópicos). Se ele pedir 5 tópicos, crie 5 tópicos originais e específicos para o nicho/ideia. Se ele pedir um aviso/comunicado sem tópicos, use layout_style "comunicado" e bullets [].',
-    '4. Se o usuário pedir um ajuste pontual sobre o estado atual (ex.: "muda só o tema para esmeralda", "adiciona mais 2 tópicos", "deixa o título mais agressivo"), preserve o que faz sentido e evolua exatamente o que ele pediu.',
-    '5. Escolha o melhor "layout_style":',
-    '   - "padrao": cards empilhados com 1 a 6 tópicos de valor;',
-    '   - "comunicado": mini texto editorial, aviso ou reflexão de alto impacto (sem tópicos);',
-    '   - "vitrine_site": apresentação de site/projeto com print e marca d\'água;',
-    '   - "ferramentas": grade 2×2 ou 2×3 apresentando 2 a 6 ferramentas, recursos ou ideias.',
+    `PERSONALIDADE ATIVA: ${toneGuide}`,
+    '',
+    'REGRAS DE OURO (INVIOLÁVEIS):',
+    '1. NUNCA copie, repita ou cole literalmente a frase falada pelo usuário como texto da publicação! Analise palavra por palavra para captar a intenção, o subtexto, o público-alvo e o conceito central — e então ESCREVA copy 100% ORIGINAL e magnética.',
+    '2. Corrija naturalmente eventuais deslizes fonéticos do microfone (ex.: "vibe tec" → "VibeTech|CMD", "uatsap" → "WhatsApp", "estoris" → "Stories").',
+    '3. Instagram Feed ("square" ou "portrait"): sem botão clicável falso na arte; toda a chamada para ação detalhada vai na legenda (caption) apontando para vibetechcmd.com.br, link da bio e WhatsApp (22) 99916-2793.',
+    '4. Status do WhatsApp ("whatsapp_status"): nunca escreva "responda este status". Deixe footer_note vazio ("").',
+    '5. Quantidade de tópicos ("bullets"): respeite exatamente o que o usuário pedir (de 0 até 6). Se ele pedir um aviso/mini texto sem tópicos, use layout_style "comunicado" e bullets [].',
+    '6. Se "modo_criacao_do_zero" for true, ignore completamente qualquer texto anterior e crie uma ideia 100% nova e autoral. Se for false e o usuário pedir um ajuste pontual (ex.: "muda só o título", "coloca mais 2 tópicos"), evolua o estado atual.',
+    '7. Gere também um "image_prompt" em INGLÊS (máx 300 chars) descrevendo uma arte de fundo futurista/editorial sem texto, no estilo visual da VibeTech (dark navy, cyan/emerald glow, clean composition) conectada ao tema do post, para o gerador Flux 1 Schnell.',
     '',
     'RETORNE EXCLUSIVAMENTE UM JSON VÁLIDO (sem texto fora do JSON) com estas chaves exatas:',
     '{',
     '  "format": "square" | "portrait" | "story" | "whatsapp_status",',
     '  "theme": "vibetech" | "emerald" | "deepspace",',
     '  "layout_style": "padrao" | "comunicado" | "vitrine_site" | "ferramentas",',
-    '  "badge": "SELO CURTO EM MAIÚSCULAS (máx 34 caracteres)",',
-    '  "title": "Primeira parte impactante e original do título (máx 40 caracteres)",',
-    '  "highlight": "Continuação do título em destaque colorido (máx 36 caracteres)",',
-    '  "subtitle": "Texto persuasivo e original que desenvolve a ideia (máx 210 caracteres no comunicado, ou 145 nos demais)",',
-    '  "bullets": ["Benefício/ideia original 1", "Benefício/ideia original 2", "..."],',
+    '  "badge": "SELO CURTO EM MAIÚSCULAS (máx 34 chars)",',
+    '  "title": "Gancho inicial forte e original (máx 40 chars)",',
+    '  "highlight": "Fechamento do gancho em destaque colorido (máx 36 chars)",',
+    '  "subtitle": "Copy original e envolvente que desenvolve o conceito (máx 210 chars no comunicado, ou 145 nos demais)",',
+    '  "bullets": ["Ponto original 1", "Ponto original 2", "..."],',
     '  "footer_note": "Mais detalhes na legenda" (ou "" no Status WhatsApp),',
-    '  "caption": "Legenda envolvente, original e complementar à arte (com quebras de linha \\n, emojis moderados, vibetechcmd.com.br, WhatsApp (22) 99916-2793 e 6 hashtags estratégicas)",',
-    '  "assistant_note": "1 frase curta explicando o conceito estratégico que você interpretou e criou."',
+    '  "caption": "Legenda persuasiva, independente e complementar à arte (com \\n, emojis moderados, vibetechcmd.com.br, WhatsApp (22) 99916-2793 e 6 hashtags)",',
+    '  "image_prompt": "Clean English prompt for Flux 1 Schnell background matching the concept, dark navy and glowing cyan/teal aesthetic, no text, no letters",',
+    '  "creative_analysis": "2 frases curtas explicando o conceito que você captou da fala e por que esse gancho chama atenção.",',
+    '  "assistant_note": "1 frase curta e animada confirmando o que você criou."',
     '}'
   ].join('\n');
 
   const userPrompt = JSON.stringify({
+    modo_criacao_do_zero: freshMode,
     ideia_falada_pelo_usuario: transcript,
-    estado_atual_do_estudio: {
-      format: current.format || 'square',
-      theme: current.theme || 'vibetech',
-      layout_style: current.layout_style || 'padrao',
-      title: current.title || '',
-      highlight: current.highlight || '',
-      bullets: Array.isArray(current.bullets) ? current.bullets : []
-    },
+    estado_atual_do_estudio: freshMode
+      ? null
+      : {
+          format: current.format || 'square',
+          theme: current.theme || 'vibetech',
+          layout_style: current.layout_style || 'padrao',
+          title: current.title || '',
+          highlight: current.highlight || '',
+          bullets: Array.isArray(current.bullets) ? current.bullets : []
+        },
     pistas_detectadas: {
       formato_sugerido: detectedFormat,
       tema_sugerido: detectedTheme,
@@ -1260,8 +1309,8 @@ async function interpretVoiceToSocialPost(env, transcript, current) {
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt }
         ],
-        max_tokens: 1100,
-        temperature: 0.65,
+        max_tokens: 1200,
+        temperature: 0.72,
         response_format: { type: 'json_object' }
       });
       const candidate = extractJsonObject(aiRes);
@@ -1298,6 +1347,8 @@ async function interpretVoiceToSocialPost(env, transcript, current) {
     bullets,
     footer_note: parsed.footer_note !== undefined ? String(parsed.footer_note).trim().slice(0, 60) : undefined,
     caption: String(parsed.caption || '').trim(),
+    image_prompt: String(parsed.image_prompt || '').trim().slice(0, 450),
+    creative_analysis: String(parsed.creative_analysis || '').trim().slice(0, 360),
     assistant_note: String(
       parsed.assistant_note || 'Conceito interpretado pela IA (Llama 3.3 70B) e publicação original gerada!'
     ).trim()

@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/admin/admin.css?v=20261202b">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261202e">
 </head>
 <body>
   <!-- ==================== LOGIN MASTER ==================== -->
@@ -402,25 +402,37 @@
             <button type="button" class="preset-pill" data-preset="comunicado_aviso">04 · Aviso / Mini Texto</button>
             <button type="button" class="preset-pill" data-preset="ferramentas_ideias">05 · Ferramentas &amp; Ideias</button>
             <button type="button" class="preset-pill" data-preset="vitrine_site">06 · Vitrine de Site (Print)</button>
+            <button type="button" class="preset-pill preset-pill-ai" data-preset="criacao_livre">07 · Criação Livre (Voz IA) ✨</button>
           </div>
         </div>
 
         <!-- Assistente Criativo por Áudio -->
         <div class="panel voice-assistant-card" style="margin-bottom:18px;">
           <div class="voice-head">
-            <div>
-              <h2 style="margin:0 0 4px;">🎙️ Assistente Criativo por Áudio (IA)</h2>
-              <p style="margin:0;color:#9eb0c8;font-size:.84rem;">Fale naturalmente o que você quer publicar (ex.: <em>"Faz um aviso rápido sem tópicos sobre agenda aberta"</em>, <em>"Mostra 4 ferramentas de um site moderno"</em> ou <em>"Cria uma vitrine de site para Stories"</em>) e o assistente escolhe o estilo e monta tudo.</p>
+            <div style="flex:1;min-width:220px;">
+              <h2 style="margin:0 0 4px;">🎙️ Agente Criativo VibeTech (Llama 3.3 70B + Flux IA)</h2>
+              <p style="margin:0;color:#9eb0c8;font-size:.84rem;">Treinado no DNA da VibeTech|CMD (sites, web design, propaganda, ferramentas e cases). Fale uma ideia solta e o agente interpreta palavra por palavra para criar uma publicação original e afiada.</p>
+            </div>
+            <div class="field" style="margin:0;min-width:220px;">
+              <label for="soc-ai-tone">Personalidade da IA</label>
+              <select class="select" id="soc-ai-tone">
+                <option value="afiado">🔥 Afiado &amp; Provocativo (Padrão)</option>
+                <option value="conversao">🎯 Direto &amp; Conversão</option>
+                <option value="autoridade">💎 Autoridade &amp; Executivo</option>
+                <option value="didatico">💡 Didático &amp; Bastidores</option>
+              </select>
             </div>
           </div>
           <div class="voice-controls">
-            <textarea class="textarea" id="soc-voice-input" rows="2" placeholder="Clique em 'Falar Ideia do Post' e fale normalmente — ou digite seu pedido aqui..."></textarea>
+            <textarea class="textarea" id="soc-voice-input" rows="2" placeholder="Clique em 'Falar Ideia do Post' e conte sua ideia livremente — ou digite aqui..."></textarea>
             <div class="voice-actions">
               <button type="button" class="btn voice-mic-btn" id="btn-soc-mic">🎙️ Falar Ideia do Post</button>
-              <button type="button" class="btn btn-primary" id="btn-soc-voice-apply">✨ Interpretar e Montar Arte</button>
+              <button type="button" class="btn btn-primary" id="btn-soc-voice-apply">✨ Interpretar e Criar Arte</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-soc-gen-image">🎨 Gerar Fundo/Imagem IA (Flux)</button>
             </div>
           </div>
-          <div class="voice-status" id="soc-voice-status">Pronto para ouvir. Ao clicar no microfone, a permissão será solicitada diretamente.</div>
+          <div class="voice-status" id="soc-voice-status">Pronto para criar. Selecione "07 · Criação Livre (Voz IA)" para começar uma ideia 100% do zero.</div>
+          <div class="ai-analysis-box is-hidden" id="soc-ai-analysis"></div>
         </div>
 
         <div class="split-layout">
@@ -612,8 +624,8 @@
   </div>
 
   <div class="toast" id="admin-toast" role="status" aria-live="polite"></div>
-  <script src="/admin/prd-data.js?v=20261202d" defer></script>
-  <script src="/admin/admin.js?v=20261202d" defer></script>
-  <script src="/admin/social-studio.js?v=20261202d" defer></script>
+  <script src="/admin/prd-data.js?v=20261202e" defer></script>
+  <script src="/admin/admin.js?v=20261202e" defer></script>
+  <script src="/admin/social-studio.js?v=20261202e" defer></script>
 </body>
 </html>

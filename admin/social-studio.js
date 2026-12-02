@@ -179,6 +179,8 @@
   let bulletsList = [];
   let savedPosts = [];
   let initialized = false;
+  let freshCreationMode = false;
+  let lastAiImagePrompt = '';
 
   // Estado de gravação (suporta SpeechRecognition contínuo 10s/5s + MediaRecorder/Whisper fallback)
   let recognition = null;
@@ -882,6 +884,32 @@
   }
 
   function applyPreset(key) {
+    if (key === 'criacao_livre') {
+      freshCreationMode = true;
+      lastAiImagePrompt = '';
+      if ($('soc-layout')) $('soc-layout').value = 'padrao';
+      if ($('soc-theme')) $('soc-theme').value = 'vibetech';
+      if ($('soc-badge')) $('soc-badge').value = 'NOVA IDEIA · VIBETECH|CMD';
+      if ($('soc-title')) $('soc-title').value = 'Pronto para criar do zero';
+      if ($('soc-highlight')) $('soc-highlight').value = 'com o Agente de Voz IA.';
+      if ($('soc-subtitle')) {
+        $('soc-subtitle').value = 'Clique em "Falar Ideia do Post" acima e conte o que você quer divulgar — o agente interpreta sua ideia e monta tudo automaticamente.';
+      }
+      if ($('soc-caption')) $('soc-caption').value = '';
+      if ($('soc-voice-input')) $('soc-voice-input').value = '';
+      setBullets([]);
+      $('soc-ai-analysis')?.classList.add('is-hidden');
+      document.querySelectorAll('.preset-pill').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.preset === key);
+      });
+      setVoiceStatus('✨ Modo Criação Livre (07) ativo! Fale ou digite sua ideia nova — a IA vai criar 100% do zero.');
+      renderCanvas();
+      $('soc-voice-input')?.focus();
+      showStudioToast('Modo 07 · Criação Livre ativado! Pode falar sua ideia.');
+      return;
+    }
+
+    freshCreationMode = false;
     const p = PRESETS[key];
     if (!p) return;
     if ($('soc-layout')) $('soc-layout').value = p.layout || 'padrao';
@@ -892,6 +920,7 @@
     if ($('soc-subtitle')) $('soc-subtitle').value = p.subtitle;
     if ($('soc-caption')) $('soc-caption').value = p.caption || '';
     setBullets(p.bullets || []);
+    $('soc-ai-analysis')?.classList.add('is-hidden');
 
     document.querySelectorAll('.preset-pill').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.preset === key);
@@ -972,21 +1001,31 @@
     const applyBtn = $('btn-soc-voice-apply');
     if (applyBtn) {
       applyBtn.disabled = true;
-      applyBtn.textContent = 'Agente IA montando arte...';
+      applyBtn.textContent = 'Agente 70B criando arte...';
     }
-    setVoiceStatus('Agente Criativo interpretando seu pedido e adaptando a arte + legenda...');
+    setVoiceStatus('🧠 Agente Criativo (Llama 3.3 70B) analisando o conceito e escrevendo copy original...');
 
     try {
+      const tone = $('soc-ai-tone')?.value || 'afiado';
       const res = await apiCall('/api/social-posts/voice-assist', {
         method: 'POST',
         body: JSON.stringify({
           transcript,
+          freshMode: freshCreationMode,
+          tone,
           current: getEditorData()
         })
       });
       if (res.draft) {
-        applyDraftFields(res.draft, res.draft.assistant_note || 'Arte e legenda adaptadas com sucesso!');
-        setVoiceStatus(`✓ ${res.draft.assistant_note || 'Publicação pronta! Confira a prévia e baixe o PNG.'}`);
+        freshCreationMode = false; // Próximos comandos podem refinar a arte recém-criada
+        lastAiImagePrompt = res.draft.image_prompt || '';
+        applyDraftFields(res.draft, res.draft.assistant_note || 'Arte e legenda originais criadas pela IA!');
+        setVoiceStatus(`✓ ${res.draft.assistant_note || 'Publicação criada! Confira a prévia ou clique em "Gerar Fundo/Imagem IA".'}`);
+        const analysisEl = $('soc-ai-analysis');
+        if (analysisEl && res.draft.creative_analysis) {
+          analysisEl.innerHTML = `<strong>🧠 Leitura Estratégica da IA:</strong> ${esc(res.draft.creative_analysis)}`;
+          analysisEl.classList.remove('is-hidden');
+        }
       }
     } catch (err) {
       setVoiceStatus(err.message || 'Erro ao interpretar comando.', true);
@@ -994,7 +1033,48 @@
     } finally {
       if (applyBtn) {
         applyBtn.disabled = false;
-        applyBtn.textContent = '✨ Interpretar e Montar Arte';
+        applyBtn.textContent = '✨ Interpretar e Criar Arte';
+      }
+    }
+  }
+
+  async function generateAiImageWithFlux() {
+    const btn = $('btn-soc-gen-image');
+    const data = getEditorData();
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '🎨 Gerando imagem IA (Flux)...';
+    }
+    setVoiceStatus('🎨 Gerando visual inédito no padrão VibeTech com Flux 1 Schnell (Cloudflare AI)...');
+
+    try {
+      const res = await apiCall('/api/social-posts/generate-image', {
+        method: 'POST',
+        body: JSON.stringify({
+          prompt: lastAiImagePrompt,
+          topic: `${data.title} ${data.highlight}`.trim()
+        })
+      });
+      if (!res.dataUrl) throw new Error('Nenhuma imagem retornada.');
+      const img = new Image();
+      img.onload = () => {
+        uploadedBgImg = img;
+        $('btn-soc-clear-img')?.classList.remove('is-hidden');
+        if ($('soc-bg-mode') && $('soc-bg-mode').value === 'mockup') {
+          $('soc-bg-mode').value = 'backdrop';
+        }
+        renderCanvas();
+        setVoiceStatus('✓ Imagem gerada pelo Flux IA e aplicada na arte! Você pode trocar o modo (Fundo ou Card + Tópicos).');
+        showStudioToast('Imagem IA gerada e aplicada na prévia!');
+      };
+      img.src = res.dataUrl;
+    } catch (err) {
+      setVoiceStatus(err.message || 'Erro ao gerar imagem IA.', true);
+      showStudioToast(err.message || 'Erro ao gerar imagem IA.');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '🎨 Gerar Fundo/Imagem IA (Flux)';
       }
     }
   }
@@ -1493,6 +1573,7 @@
     });
 
     $('btn-soc-voice-apply')?.addEventListener('click', runVoiceAssistant);
+    $('btn-soc-gen-image')?.addEventListener('click', generateAiImageWithFlux);
     $('btn-soc-download')?.addEventListener('click', downloadPng);
     $('btn-soc-copy-caption')?.addEventListener('click', copyCaption);
     $('btn-soc-save')?.addEventListener('click', saveCurrentDraft);
