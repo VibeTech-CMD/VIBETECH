@@ -1,8 +1,8 @@
 /* ==========================================================================
-   VibeTech|CMD — Estúdio Social (4 Layouts Dinâmicos + Voz IA + Radar Diário)
-   - Permissão explícita de microfone via pop-up + getUserMedia
-   - 4 estilos: Padrão (Tópicos), Comunicado (Mini Texto), Vitrine de Site (Print + Marca d'água), Grade 2×2 (Ferramentas)
-   - 4 formatos: Instagram Feed 1:1, Feed Retrato 4:5, Stories 9:16 e Status WhatsApp 9:16
+   VibeTech|CMD — Estúdio Social v4 (100% Editável + Voz IA/Whisper + 0–6 Tópicos)
+   - Microfone com permissão direta (getUserMedia) + SpeechRecognition + Whisper fallback
+   - Tópicos dinâmicos (adicionar/remover de 0 a 6) + combinação Imagem + Tópicos
+   - Rodapé 100% editável (Site, WhatsApp, @, texto extra) sem textos engessados
    ========================================================================== */
 (function () {
   'use strict';
@@ -83,7 +83,7 @@
         'Painel interno para orçamentos e gestão de clientes'
       ],
       caption:
-        '4 recursos que transformam um site comum em uma máquina de contatos! ⚙️🚀\n\n01. SEO estruturado para ser encontrado no Google\n02. Briefing rápido integrado direto ao WhatsApp\n03. Experiência mobile-first que abre em segundos\n04. Ferramentas sob medida para facilitar sua gestão\n\nQuer implementar isso no seu negócio?\n🔗 Acesse vibetechcmd.com.br ou clique no link da bio\n📲 WhatsApp direto: (22) 99916-2793\n\n#VibeTechCMD #FerramentasDigitais #WebDesign #SitesModernos #Tecnologia #Empreendedorismo'
+        '4 recursos que transformam um site comum em uma máquina de contatos! ⚙️🚀\n\n01. SEO estruturado para ser encontrado no Google\n02. Briefing rápido integrado direto ao WhatsApp\n03. Experiência mobile-first que abre em segundos\n04. Ferramentas sob medida para facilitar sua gestão\n\n🔗 Acesse vibetechcmd.com.br ou clique no link da bio\n📲 WhatsApp direto: (22) 99916-2793\n\n#VibeTechCMD #FerramentasDigitais #WebDesign #SitesModernos #Tecnologia #Empreendedorismo'
     },
     vitrine_site: {
       layout: 'vitrine_site',
@@ -95,7 +95,7 @@
         'Envie abaixo o print de um site criado por você para apresentar dentro do mockup com marca d\'água protetora da VibeTech.',
       bullets: [],
       caption:
-        'Mais um projeto desenvolvido com o padrão visual e técnico da VibeTech|CMD! 💻✨\n\nLayout exclusivo, pensado nos mínimos detalhes para celular e computador, com foco em autoridade e conversão no WhatsApp.\n\nQuer um site ou sistema desse nível para a sua marca?\n🔗 Acesse vibetechcmd.com.br ou clique no link da bio\n📲 WhatsApp direto com o desenvolvedor: (22) 99916-2793\n\n#VibeTechCMD #Portfolio #VitrineDigital #CriacaoDeSites #WebDesignBrasil #UIUX'
+        'Mais um projeto desenvolvido com o padrão visual e técnico da VibeTech|CMD! 💻✨\n\nLayout exclusivo, pensado nos mínimos detalhes para celular e computador, com foco em autoridade e conversão no WhatsApp.\n\n🔗 Acesse vibetechcmd.com.br ou clique no link da bio\n📲 WhatsApp direto com o desenvolvedor: (22) 99916-2793\n\n#VibeTechCMD #Portfolio #VitrineDigital #CriacaoDeSites #WebDesignBrasil #UIUX'
     }
   };
 
@@ -104,25 +104,25 @@
       w: 1080,
       h: 1080,
       label: 'Instagram Feed Quadrado (1080×1080)',
-      hint: 'Sem botão clicável na arte · Site e WhatsApp limpos no rodapé · Detalhes e CTA na legenda'
+      hint: 'Sem botão clicável · Rodapé limpo e editável · Detalhes e CTA completos na legenda'
     },
     portrait: {
       w: 1080,
       h: 1350,
       label: 'Instagram Feed Retrato 4:5 (1080×1350)',
-      hint: 'Maior destaque no feed · Sem botão clicável · Link na bio e detalhes na legenda'
+      hint: 'Maior destaque no feed · Aceita até 5 tópicos ou tópicos + imagem'
     },
     story: {
       w: 1080,
       h: 1920,
       label: 'Instagram Stories (1080×1920)',
-      hint: 'Vertical 9:16 com área livre no rodapé para você colar o Adesivo de Link do Instagram'
+      hint: 'Vertical 9:16 com espaço livre no rodapé para Adesivo de Link · Aceita até 6 tópicos ou imagem + tópicos'
     },
     whatsapp_status: {
       w: 1080,
       h: 1920,
       label: 'Status do WhatsApp (1080×1920)',
-      hint: 'Vertical 9:16 otimizado para incentivar resposta direta no seu Status do WhatsApp'
+      hint: 'Vertical 9:16 limpo com site, WhatsApp e @ no rodapé · Aceita até 6 tópicos ou imagem + tópicos'
     }
   };
 
@@ -176,10 +176,16 @@
 
   let logoImg = null;
   let uploadedBgImg = null;
+  let bulletsList = [];
   let savedPosts = [];
   let initialized = false;
+
+  // Estado de gravação (suporta SpeechRecognition + MediaRecorder/Whisper fallback)
   let recognition = null;
-  let isRecording = false;
+  let mediaRecorder = null;
+  let mediaStream = null;
+  let audioChunks = [];
+  let recordingMode = null; // 'speech' | 'whisper' | null
   let finalTranscriptBuffer = '';
 
   const $ = (id) => document.getElementById(id);
@@ -218,6 +224,70 @@
     });
   }
 
+  /* ==================== LISTA DINÂMICA DE TÓPICOS (0 A 6) ==================== */
+  function renderBulletsEditor() {
+    const container = $('soc-bullets-list');
+    const countEl = $('soc-bullets-count');
+    const addBtn = $('btn-soc-add-bullet');
+    if (!container) return;
+
+    if (countEl) countEl.textContent = String(bulletsList.length);
+    if (addBtn) addBtn.disabled = bulletsList.length >= 6;
+
+    if (!bulletsList.length) {
+      container.innerHTML =
+        '<p class="muted-empty" style="font-size:.8rem;">Sem tópicos (0/6). Clique em "+ Adicionar Tópico" para inserir cards ou use o modo Comunicado/Imagem.</p>';
+      return;
+    }
+
+    container.innerHTML = bulletsList
+      .map(
+        (txt, idx) => `
+        <div class="bullet-editor-row">
+          <span class="bullet-idx">0${idx + 1}</span>
+          <input class="input" data-bullet-idx="${idx}" value="${esc(txt)}" placeholder="Texto do tópico ${idx + 1}">
+          <button type="button" class="btn btn-danger btn-sm" data-bullet-del="${idx}" title="Remover tópico">✕</button>
+        </div>
+      `
+      )
+      .join('');
+
+    container.querySelectorAll('[data-bullet-idx]').forEach((input) => {
+      input.addEventListener('input', () => {
+        const i = Number(input.dataset.bulletIdx);
+        bulletsList[i] = input.value;
+        renderCanvas();
+      });
+    });
+
+    container.querySelectorAll('[data-bullet-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.bulletDel);
+        bulletsList.splice(i, 1);
+        renderBulletsEditor();
+        renderCanvas();
+      });
+    });
+  }
+
+  function setBullets(arr) {
+    bulletsList = Array.isArray(arr) ? arr.map((x) => String(x || '')).slice(0, 6) : [];
+    renderBulletsEditor();
+  }
+
+  function addBullet(initialText = '') {
+    if (bulletsList.length >= 6) {
+      showStudioToast('Limite de 6 tópicos por arte atingido.');
+      return;
+    }
+    bulletsList.push(initialText);
+    renderBulletsEditor();
+    renderCanvas();
+    const lastInput = $('soc-bullets-list')?.querySelector(`[data-bullet-idx="${bulletsList.length - 1}"]`);
+    if (lastInput) lastInput.focus();
+  }
+
+  /* ==================== HELPERS DE CANVAS ==================== */
   function roundRectPath(ctx, x, y, w, h, r) {
     const radius = Math.min(r, w / 2, h / 2);
     ctx.beginPath();
@@ -265,7 +335,7 @@
       sx = (img.width - sw) / 2;
     } else {
       sh = img.width / boxRatio;
-      sy = 0; // alinha pelo topo do print do site!
+      sy = 0;
     }
     ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
   }
@@ -277,14 +347,12 @@
     ctx.clip();
     ctx.translate(x + w / 2, y + h / 2);
     ctx.rotate(-Math.PI / 7);
-    ctx.font = '800 34px Montserrat, "Segoe UI", sans-serif';
+    ctx.font = '800 32px Montserrat, "Segoe UI", sans-serif';
     ctx.fillStyle = 'rgba(248, 250, 252, 0.16)';
     ctx.strokeStyle = 'rgba(5, 11, 24, 0.25)';
     ctx.lineWidth = 2;
-    const stepX = 360;
-    const stepY = 120;
-    for (let py = -h; py <= h; py += stepY) {
-      for (let px = -w; px <= w; px += stepX) {
+    for (let py = -h; py <= h; py += 120) {
+      for (let px = -w; px <= w; px += 350) {
         ctx.strokeText('VibeTech | CMD', px, py);
         ctx.fillText('VibeTech | CMD', px, py);
       }
@@ -292,34 +360,25 @@
     ctx.restore();
   }
 
-  function syncEditorVisibility() {
-    const layout = $('soc-layout')?.value || 'padrao';
-    const bulletsWrap = $('soc-bullets-wrap');
-    const b4Wrap = $('soc-b4-wrap');
-    if (bulletsWrap) {
-      bulletsWrap.classList.toggle('is-hidden', layout === 'comunicado' || layout === 'vitrine_site');
-    }
-    if (b4Wrap) {
-      b4Wrap.classList.toggle('is-hidden', layout !== 'ferramentas');
-    }
-  }
-
   function getEditorData() {
-    const bullets = [$('soc-b1')?.value, $('soc-b2')?.value, $('soc-b3')?.value, $('soc-b4')?.value]
-      .map((v) => String(v || '').trim())
-      .filter(Boolean);
+    const cleanBullets = bulletsList.map((v) => String(v || '').trim()).filter(Boolean);
     return {
       format: $('soc-format')?.value || 'square',
       layout_style: $('soc-layout')?.value || 'padrao',
       theme: $('soc-theme')?.value || 'vibetech',
-      bgMode: $('soc-bg-mode')?.value || 'mockup',
+      bgMode: $('soc-bg-mode')?.value || 'card_visual',
+      mockupUrl: $('soc-mockup-url')?.value.trim() || 'https://vibetechcmd.com.br',
       watermark: $('soc-watermark') ? $('soc-watermark').checked : true,
-      badge: $('soc-badge')?.value.trim() || 'VIBETECH|CMD',
-      title: $('soc-title')?.value.trim() || 'Sites e aplicativos sob medida',
+      badge: $('soc-badge')?.value.trim() || '',
+      title: $('soc-title')?.value.trim() || '',
       highlight: $('soc-highlight')?.value.trim() || '',
       subtitle: $('soc-subtitle')?.value.trim() || '',
-      bullets,
+      bullets: cleanBullets,
       handle: $('soc-handle')?.value.trim() || '@vibetechcmd',
+      footerSite: $('soc-footer-site')?.value.trim() || '',
+      footerContact: $('soc-footer-contact')?.value.trim() || '',
+      footerNote: $('soc-footer-note')?.value.trim() || '',
+      footerShowHandle: $('soc-footer-show-handle') ? $('soc-footer-show-handle').checked : true,
       caption: $('soc-caption')?.value || ''
     };
   }
@@ -340,8 +399,6 @@
     const W = fmt.w;
     const H = fmt.h;
     const isVertical = data.format === 'story' || data.format === 'whatsapp_status';
-    const isStory = data.format === 'story';
-    const isWaStatus = data.format === 'whatsapp_status';
     const isPortrait = data.format === 'portrait';
 
     if (document.fonts && document.fonts.ready) {
@@ -357,7 +414,7 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // 1B. Se usuário subiu imagem e escolheu "Como Fundo Estilizado"
+    // 1B. Imagem como Fundo Estilizado
     if (uploadedBgImg && data.bgMode === 'backdrop') {
       ctx.save();
       ctx.globalAlpha = 0.28;
@@ -372,7 +429,7 @@
       if (data.watermark) drawDiagonalWatermark(ctx, 0, 0, W, H);
     }
 
-    // 2. Brilhos radiais suaves
+    // 2. Brilhos radiais
     const drawGlow = (cx, cy, r, color) => {
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
       g.addColorStop(0, color);
@@ -384,7 +441,7 @@
     drawGlow(W * 0.08, H * 0.45, W * 0.55, th.glowB);
     drawGlow(W * 0.82, H * 0.88, W * 0.52, th.glowC);
 
-    // 3. Grade tecnológica sutil + estrelas
+    // 3. Grade tecnológica + estrelas
     ctx.save();
     ctx.strokeStyle = 'rgba(120, 170, 235, 0.05)';
     ctx.lineWidth = 1;
@@ -412,17 +469,18 @@
       ctx.restore();
     }
 
-    const padX = 76;
+    const padX = 74;
     const contentW = W - padX * 2;
-    let curY = isVertical ? 195 : isPortrait ? 84 : 62;
+    const denseMode = data.bullets.length >= 5 || (Boolean(uploadedBgImg) && data.bgMode === 'card_visual' && data.bullets.length >= 3);
+    let curY = isVertical ? 180 : isPortrait ? 78 : 56;
 
     // 5. Cabeçalho da Marca
-    const logoSize = isVertical ? 74 : 64;
+    const logoSize = isVertical ? 70 : 60;
     if (logo) ctx.drawImage(logo, padX, curY - 4, logoSize, logoSize);
     const brandX = padX + logoSize + 18;
     const brandBaseline = curY + logoSize * 0.64;
 
-    ctx.font = '800 36px Montserrat, "Segoe UI", sans-serif';
+    ctx.font = '800 35px Montserrat, "Segoe UI", sans-serif';
     const vibeW = ctx.measureText('Vibe').width;
     const vibeGrad = ctx.createLinearGradient(brandX, 0, brandX + vibeW, 0);
     vibeGrad.addColorStop(0, '#087BFF');
@@ -436,13 +494,13 @@
     const techW = ctx.measureText('Tech').width;
 
     const barX = techX + techW + 14;
-    const barGrad = ctx.createLinearGradient(0, curY + 8, 0, curY + 48);
+    const barGrad = ctx.createLinearGradient(0, curY + 8, 0, curY + 46);
     barGrad.addColorStop(0, '#00D9F5');
     barGrad.addColorStop(1, '#00D6A0');
     ctx.fillStyle = barGrad;
-    ctx.fillRect(barX, curY + 12, 3.5, 36);
+    ctx.fillRect(barX, curY + 12, 3.5, 34);
 
-    ctx.font = '500 30px Montserrat, "Segoe UI", sans-serif';
+    ctx.font = '500 29px Montserrat, "Segoe UI", sans-serif';
     ctx.fillStyle = '#AAB5C4';
     ctx.fillText('CMD', barX + 16, brandBaseline - 1);
 
@@ -452,14 +510,14 @@
       ctx.fillText(data.handle, W - padX - ctx.measureText(data.handle).width, brandBaseline - 2);
     }
 
-    curY += logoSize + (isVertical ? 70 : isPortrait ? 50 : 34);
+    curY += logoSize + (isVertical ? 54 : isPortrait ? 40 : 28);
 
-    // 6. Badge Pill
+    // 6. Badge Pill (opcional — oculta se vazio)
     if (data.badge) {
-      ctx.font = '700 20px Inter, "Segoe UI", sans-serif';
+      ctx.font = '700 19px Inter, "Segoe UI", sans-serif';
       const bText = data.badge.toUpperCase();
-      const bW = Math.min(contentW, ctx.measureText(bText).width + 62);
-      const bH = 46;
+      const bW = Math.min(contentW, ctx.measureText(bText).width + 58);
+      const bH = 44;
       roundRectPath(ctx, padX, curY, bW, bH, 999);
       ctx.fillStyle = th.badgeBg;
       ctx.fill();
@@ -468,24 +526,28 @@
       ctx.stroke();
 
       ctx.fillStyle = th.accent1;
-      ctx.beginPath(); ctx.arc(padX + 24, curY + bH / 2, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(padX + 22, curY + bH / 2, 5.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = th.badgeText;
-      ctx.fillText(bText, padX + 42, curY + 30);
-      curY += bH + (isVertical ? 42 : isPortrait ? 34 : 24);
+      ctx.fillText(bText, padX + 39, curY + 29);
+      curY += bH + (denseMode ? 22 : isVertical ? 36 : 24);
     }
 
-    // 7. Título Principal + Destaque em Gradiente
-    const isShowcase = data.layout_style === 'vitrine_site';
-    const titleSize = isShowcase
-      ? isVertical ? 56 : 46
-      : isVertical ? 66 : isPortrait ? 58 : 52;
-    const titleLH = Math.round(titleSize * 1.15);
+    // 7. Título Principal + Destaque
+    const titleSize = denseMode
+      ? isVertical ? 54 : 44
+      : data.layout_style === 'vitrine_site'
+      ? isVertical ? 54 : 46
+      : isVertical ? 64 : isPortrait ? 56 : 50;
+    const titleLH = Math.round(titleSize * 1.14);
     ctx.font = `800 ${titleSize}px Montserrat, "Segoe UI", sans-serif`;
-    ctx.fillStyle = '#F8FAFC';
-    wrapLines(ctx, data.title, contentW, 2).forEach((line) => {
-      ctx.fillText(line, padX, curY + titleSize * 0.85);
-      curY += titleLH;
-    });
+
+    if (data.title) {
+      ctx.fillStyle = '#F8FAFC';
+      wrapLines(ctx, data.title, contentW, 2).forEach((line) => {
+        ctx.fillText(line, padX, curY + titleSize * 0.85);
+        curY += titleLH;
+      });
+    }
 
     if (data.highlight) {
       const hlGrad = ctx.createLinearGradient(padX, curY, padX + contentW * 0.85, curY);
@@ -498,15 +560,17 @@
       });
     }
 
-    curY += isVertical ? 26 : 16;
+    curY += denseMode ? 14 : isVertical ? 24 : 16;
 
-    // 8. Área Central Dinâmica conforme o Estilo Visual escolhido!
-    const footerReserve = isVertical ? 340 : 155;
-    const availableH = Math.max(220, H - curY - footerReserve);
+    // 8. Área Central Dinâmica
+    const footerReserve = isVertical ? 280 : 148;
+    const bottomLimit = H - footerReserve;
 
     if (data.layout_style === 'comunicado') {
-      // ---------- ESTILO 2: COMUNICADO / MINI TEXTO / AVISO EDITORIAL ----------
-      const boxH = Math.min(availableH, isVertical ? 640 : isPortrait ? 520 : 380);
+      const hasCardImg = Boolean(uploadedBgImg && data.bgMode === 'card_visual');
+      const avail = Math.max(200, bottomLimit - curY);
+      const boxH = hasCardImg ? Math.min(avail * 0.48, 340) : Math.min(avail, isVertical ? 640 : isPortrait ? 500 : 370);
+
       roundRectPath(ctx, padX, curY, contentW, boxH, 26);
       ctx.fillStyle = th.cardBg;
       ctx.fill();
@@ -514,28 +578,31 @@
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      // Barra lateral luminosa
       const sideGrad = ctx.createLinearGradient(0, curY + 26, 0, curY + boxH - 26);
       sideGrad.addColorStop(0, th.accent1);
       sideGrad.addColorStop(1, th.accent2);
       ctx.fillStyle = sideGrad;
-      roundRectPath(ctx, padX + 26, curY + 28, 7, boxH - 56, 999);
+      roundRectPath(ctx, padX + 24, curY + 26, 7, boxH - 52, 999);
       ctx.fill();
 
-      const bodySize = isVertical ? 34 : isPortrait ? 31 : 29;
-      const bodyLH = Math.round(bodySize * 1.48);
+      const bodySize = hasCardImg ? 25 : isVertical ? 34 : isPortrait ? 30 : 28;
+      const bodyLH = Math.round(bodySize * 1.46);
       ctx.font = `500 ${bodySize}px Inter, "Segoe UI", sans-serif`;
       ctx.fillStyle = '#E8F0FA';
-      const lines = wrapLines(ctx, data.subtitle, contentW - 96, isVertical ? 10 : 7);
-      let ty = curY + Math.max(58, (boxH - lines.length * bodyLH) / 2 + bodySize * 0.8);
+      const lines = wrapLines(ctx, data.subtitle, contentW - 92, hasCardImg ? 6 : isVertical ? 11 : 7);
+      let ty = curY + Math.max(50, (boxH - lines.length * bodyLH) / 2 + bodySize * 0.8);
       lines.forEach((l) => {
-        ctx.fillText(l, padX + 58, ty);
+        ctx.fillText(l, padX + 54, ty);
         ty += bodyLH;
       });
+      curY += boxH + 20;
+
+      if (hasCardImg && bottomLimit - curY > 140) {
+        drawInlineImageCard(ctx, uploadedBgImg, padX, curY, contentW, bottomLimit - curY - 12, th, data.watermark);
+      }
     } else if (data.layout_style === 'vitrine_site') {
-      // ---------- ESTILO 3: VITRINE DE SITE (PRINT + MOCKUP + MARCA D'ÁGUA) ----------
       if (data.subtitle) {
-        const subSize = isVertical ? 27 : 22;
+        const subSize = isVertical ? 26 : 22;
         const subLH = Math.round(subSize * 1.4);
         ctx.font = `400 ${subSize}px Inter, "Segoe UI", sans-serif`;
         ctx.fillStyle = '#B7C7DC';
@@ -543,13 +610,12 @@
           ctx.fillText(l, padX, curY + subSize);
           curY += subLH;
         });
-        curY += 20;
+        curY += 18;
       }
 
-      const mockH = Math.max(260, H - curY - footerReserve - 10);
+      const mockH = Math.max(240, bottomLimit - curY - 12);
       const topBarH = 44;
 
-      // Sombra + janela de navegador moderna
       ctx.save();
       roundRectPath(ctx, padX, curY, contentW, mockH, 22);
       ctx.fillStyle = '#071326';
@@ -559,51 +625,44 @@
       ctx.stroke();
       ctx.clip();
 
-      // Barra superior do navegador
       ctx.fillStyle = '#0d1e38';
       ctx.fillRect(padX, curY, contentW, topBarH);
       ['#ff5f56', '#ffbd2e', '#27c93f'].forEach((c, i) => {
         ctx.fillStyle = c;
-        ctx.beginPath();
-        ctx.arc(padX + 26 + i * 22, curY + topBarH / 2, 6.5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(padX + 26 + i * 22, curY + topBarH / 2, 6.5, 0, Math.PI * 2); ctx.fill();
       });
-      // Barra de URL
+
       roundRectPath(ctx, padX + 106, curY + 9, contentW - 140, 26, 999);
       ctx.fillStyle = 'rgba(5, 11, 24, 0.72)';
       ctx.fill();
       ctx.font = '500 15px Inter, "Segoe UI", sans-serif';
       ctx.fillStyle = '#93a8c4';
-      ctx.fillText('https://vibetechcmd.com.br', padX + 124, curY + 27);
+      ctx.fillText(data.mockupUrl, padX + 124, curY + 27);
 
       const vpY = curY + topBarH;
       const vpH = mockH - topBarH;
 
-      if (uploadedBgImg && data.bgMode === 'mockup') {
+      if (uploadedBgImg && data.bgMode !== 'backdrop') {
         drawCoverImage(ctx, uploadedBgImg, padX, vpY, contentW, vpH);
       } else {
-        // Placeholder estilizado VibeTech caso ainda não tenha subido print
         const phGrad = ctx.createLinearGradient(padX, vpY, padX + contentW, vpY + vpH);
         phGrad.addColorStop(0, '#071a34');
         phGrad.addColorStop(1, '#040b18');
         ctx.fillStyle = phGrad;
         ctx.fillRect(padX, vpY, contentW, vpH);
 
-        ctx.font = '700 28px Montserrat, "Segoe UI", sans-serif';
+        ctx.font = '700 26px Montserrat, "Segoe UI", sans-serif';
         ctx.fillStyle = '#DCE4ED';
         const t1 = uploadedBgImg ? 'Imagem aplicada como fundo da arte' : 'Suba o print do seu site ao lado';
         ctx.fillText(t1, padX + (contentW - ctx.measureText(t1).width) / 2, vpY + vpH / 2 - 8);
-        ctx.font = '400 20px Inter, "Segoe UI", sans-serif';
+        ctx.font = '400 19px Inter, "Segoe UI", sans-serif';
         ctx.fillStyle = '#8FA8C8';
         const t2 = 'O mockup enquadra automaticamente com marca d\'água protetora';
         ctx.fillText(t2, padX + (contentW - ctx.measureText(t2).width) / 2, vpY + vpH / 2 + 28);
       }
 
-      if (data.watermark) {
-        drawDiagonalWatermark(ctx, padX, vpY, contentW, vpH);
-      }
+      if (data.watermark) drawDiagonalWatermark(ctx, padX, vpY, contentW, vpH);
 
-      // Selo discreto no canto inferior direito do mockup
       roundRectPath(ctx, padX + contentW - 250, curY + mockH - 46, 232, 32, 999);
       ctx.fillStyle = 'rgba(5, 11, 24, 0.82)';
       ctx.fill();
@@ -612,178 +671,209 @@
       ctx.fillText('🔒 PRÉVIA VIBETECH|CMD', padX + contentW - 228, curY + mockH - 25);
       ctx.restore();
     } else if (data.layout_style === 'ferramentas') {
-      // ---------- ESTILO 4: GRADE 2×2 (FERRAMENTAS & IDEIAS) ----------
       if (data.subtitle) {
-        const subSize = isVertical ? 28 : 24;
-        const subLH = Math.round(subSize * 1.42);
+        const subSize = isVertical ? 26 : 23;
+        const subLH = Math.round(subSize * 1.4);
         ctx.font = `400 ${subSize}px Inter, "Segoe UI", sans-serif`;
         ctx.fillStyle = '#B7C7DC';
         wrapLines(ctx, data.subtitle, contentW, 3).forEach((l) => {
           ctx.fillText(l, padX, curY + subSize);
           curY += subLH;
         });
-        curY += isVertical ? 36 : 22;
+        curY += 20;
       }
 
-      const items = data.bullets.slice(0, 4);
-      while (items.length < 4) items.push(`Recurso estratégico 0${items.length + 1}`);
-      const gap = 20;
-      const cellW = (contentW - gap) / 2;
-      const cellH = isVertical ? 235 : isPortrait ? 205 : 165;
+      const items = data.bullets.slice(0, 6);
+      if (items.length) {
+        const gap = 18;
+        const cols = 2;
+        const rows = Math.ceil(items.length / cols);
+        const hasCardImg = Boolean(uploadedBgImg && data.bgMode === 'card_visual');
+        const availForGrid = hasCardImg ? (bottomLimit - curY - 24) * 0.56 : bottomLimit - curY - 14;
+        const cellW = (contentW - gap) / cols;
+        const cellH = Math.min(isVertical ? 225 : 175, Math.max(118, (availForGrid - gap * (rows - 1)) / rows));
 
-      items.forEach((txt, idx) => {
-        const col = idx % 2;
-        const row = Math.floor(idx / 2);
-        const cx = padX + col * (cellW + gap);
-        const cy = curY + row * (cellH + gap);
+        items.forEach((txt, idx) => {
+          const col = idx % cols;
+          const row = Math.floor(idx / cols);
+          const cx = padX + col * (cellW + gap);
+          const cy = curY + row * (cellH + gap);
 
-        roundRectPath(ctx, cx, cy, cellW, cellH, 22);
-        ctx.fillStyle = th.cardBg;
-        ctx.fill();
-        ctx.strokeStyle = th.cardBorder;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-
-        // Tag numérica 01..04
-        roundRectPath(ctx, cx + 22, cy + 20, 52, 32, 999);
-        ctx.fillStyle = th.badgeBg;
-        ctx.fill();
-        ctx.font = '800 17px Montserrat, "Segoe UI", sans-serif';
-        ctx.fillStyle = th.accent1;
-        ctx.fillText(`0${idx + 1}`, cx + 36, cy + 42);
-
-        const fSize = isVertical ? 25 : 22;
-        const fLH = Math.round(fSize * 1.35);
-        ctx.font = `600 ${fSize}px Inter, "Segoe UI", sans-serif`;
-        ctx.fillStyle = '#EEF4FC';
-        let ty = cy + 84;
-        wrapLines(ctx, txt, cellW - 44, 3).forEach((l) => {
-          ctx.fillText(l, cx + 22, ty);
-          ty += fLH;
-        });
-      });
-    } else {
-      // ---------- ESTILO 1: PADRÃO (CARDS COM TÓPICOS) ----------
-      if (data.subtitle) {
-        const subSize = isVertical ? 30 : isPortrait ? 28 : 25;
-        const subLH = Math.round(subSize * 1.44);
-        ctx.font = `400 ${subSize}px Inter, "Segoe UI", sans-serif`;
-        ctx.fillStyle = '#B7C7DC';
-        wrapLines(ctx, data.subtitle, contentW, isVertical ? 5 : 4).forEach((line) => {
-          ctx.fillText(line, padX, curY + subSize);
-          curY += subLH;
-        });
-        curY += isVertical ? 44 : isPortrait ? 36 : 24;
-      }
-
-      const bullets = data.bullets.slice(0, 3);
-      if (bullets.length) {
-        const bFontSize = isVertical ? 27 : isPortrait ? 25 : 23;
-        const bLH = Math.round(bFontSize * 1.38);
-        const cardGap = isVertical ? 22 : isPortrait ? 18 : 15;
-
-        bullets.forEach((bText) => {
-          ctx.font = `600 ${bFontSize}px Inter, "Segoe UI", sans-serif`;
-          const bLines = wrapLines(ctx, bText, contentW - 102, 2);
-          const cardH = Math.max(isVertical ? 96 : 80, bLines.length * bLH + 34);
-
-          roundRectPath(ctx, padX, curY, contentW, cardH, 20);
+          roundRectPath(ctx, cx, cy, cellW, cellH, 20);
           ctx.fillStyle = th.cardBg;
           ctx.fill();
           ctx.strokeStyle = th.cardBorder;
           ctx.lineWidth = 1.6;
           ctx.stroke();
 
-          const cx = padX + 38;
+          roundRectPath(ctx, cx + 20, cy + 16, 48, 28, 999);
+          ctx.fillStyle = th.badgeBg;
+          ctx.fill();
+          ctx.font = '800 16px Montserrat, "Segoe UI", sans-serif';
+          ctx.fillStyle = th.accent1;
+          ctx.fillText(`0${idx + 1}`, cx + 33, cy + 36);
+
+          const fSize = cellH < 145 ? 19 : isVertical ? 24 : 21;
+          const fLH = Math.round(fSize * 1.32);
+          ctx.font = `600 ${fSize}px Inter, "Segoe UI", sans-serif`;
+          ctx.fillStyle = '#EEF4FC';
+          let ty = cy + 72;
+          wrapLines(ctx, txt, cellW - 40, cellH < 145 ? 2 : 3).forEach((l) => {
+            ctx.fillText(l, cx + 20, ty);
+            ty += fLH;
+          });
+        });
+
+        curY += rows * cellH + (rows - 1) * gap + 18;
+        if (hasCardImg && bottomLimit - curY > 140) {
+          drawInlineImageCard(ctx, uploadedBgImg, padX, curY, contentW, bottomLimit - curY - 12, th, data.watermark);
+        }
+      }
+    } else {
+      // ---------- ESTILO 1: PADRÃO (0 A 6 TÓPICOS + IMAGEM OPCIONAL JUNTO!) ----------
+      if (data.subtitle) {
+        const subSize = denseMode ? 22 : isVertical ? 28 : isPortrait ? 26 : 24;
+        const subLH = Math.round(subSize * 1.4);
+        ctx.font = `400 ${subSize}px Inter, "Segoe UI", sans-serif`;
+        ctx.fillStyle = '#B7C7DC';
+        wrapLines(ctx, data.subtitle, contentW, denseMode ? 3 : isVertical ? 4 : 3).forEach((line) => {
+          ctx.fillText(line, padX, curY + subSize);
+          curY += subLH;
+        });
+        curY += denseMode ? 16 : isVertical ? 32 : 22;
+      }
+
+      const bullets = data.bullets.slice(0, 6);
+      const hasCardImg = Boolean(uploadedBgImg && data.bgMode === 'card_visual');
+      const availH = Math.max(120, bottomLimit - curY - 12);
+
+      if (bullets.length) {
+        const imgReserve = hasCardImg ? Math.min(availH * 0.42, isVertical ? 460 : 240) : 0;
+        const listAvail = Math.max(140, availH - imgReserve - (hasCardImg ? 18 : 0));
+        const cardGap = bullets.length >= 5 ? 12 : isVertical ? 18 : 14;
+        const maxPerCard = Math.floor((listAvail - cardGap * (bullets.length - 1)) / bullets.length);
+        const cardH = Math.min(isVertical ? 96 : 82, Math.max(58, maxPerCard));
+        const bFontSize = cardH < 70 ? 20 : isVertical ? 26 : 23;
+        const bLH = Math.round(bFontSize * 1.32);
+
+        bullets.forEach((bText) => {
+          ctx.font = `600 ${bFontSize}px Inter, "Segoe UI", sans-serif`;
+          const bLines = wrapLines(ctx, bText, contentW - 96, cardH < 70 ? 1 : 2);
+
+          roundRectPath(ctx, padX, curY, contentW, cardH, 18);
+          ctx.fillStyle = th.cardBg;
+          ctx.fill();
+          ctx.strokeStyle = th.cardBorder;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          const cx = padX + 36;
           const cy = curY + cardH / 2;
+          const cr = cardH < 70 ? 14 : 17;
           ctx.fillStyle = 'rgba(0, 214, 160, 0.16)';
-          ctx.beginPath(); ctx.arc(cx, cy, 18, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = th.accent2;
-          ctx.lineWidth = 3;
+          ctx.lineWidth = 2.8;
           ctx.beginPath();
-          ctx.moveTo(cx - 7, cy + 1);
-          ctx.lineTo(cx - 2, cy + 6);
-          ctx.lineTo(cx + 8, cy - 6);
+          ctx.moveTo(cx - 6, cy + 1);
+          ctx.lineTo(cx - 1.5, cy + 5.5);
+          ctx.lineTo(cx + 7, cy - 5.5);
           ctx.stroke();
 
           ctx.fillStyle = '#EEF4FC';
           const textBlockH = bLines.length * bLH;
           let ty = curY + (cardH - textBlockH) / 2 + bFontSize * 0.85;
           bLines.forEach((l) => {
-            ctx.fillText(l, padX + 74, ty);
+            ctx.fillText(l, padX + 70, ty);
             ty += bLH;
           });
           curY += cardH + cardGap;
         });
       }
+
+      if (hasCardImg && bottomLimit - curY > 120) {
+        drawInlineImageCard(ctx, uploadedBgImg, padX, curY + 4, contentW, bottomLimit - curY - 14, th, data.watermark);
+      }
     }
 
-    // 9. Rodapé limpo adaptado à rede social (SEM botão clicável fake)
+    // 9. Rodapé 100% Editável e Limpo (SEM frases engessadas de Status!)
     const divGrad = ctx.createLinearGradient(padX, 0, W - padX, 0);
     divGrad.addColorStop(0, 'rgba(0, 217, 245, 0.45)');
     divGrad.addColorStop(0.5, 'rgba(0, 214, 160, 0.35)');
     divGrad.addColorStop(1, 'rgba(8, 123, 255, 0.08)');
 
-    if (isStory) {
-      const infoY = H - 295;
+    if (isVertical) {
+      // Stories & Status do WhatsApp: contato limpo + @ no rodapé + espaço seguro inferior
+      const infoY = H - 235;
       ctx.fillStyle = divGrad;
-      ctx.fillRect(padX, infoY - 30, contentW, 2);
+      ctx.fillRect(padX, infoY - 26, contentW, 2);
 
-      ctx.font = '700 28px Montserrat, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#F8FAFC';
-      const siteTxt = 'vibetechcmd.com.br';
-      ctx.fillText(siteTxt, (W - ctx.measureText(siteTxt).width) / 2, infoY + 14);
+      const topLineParts = [data.footerSite, data.footerShowHandle ? data.handle : ''].filter(Boolean);
+      if (topLineParts.length) {
+        ctx.font = '700 27px Montserrat, "Segoe UI", sans-serif';
+        ctx.fillStyle = '#F8FAFC';
+        const line1 = topLineParts.join('  ·  ');
+        ctx.fillText(line1, (W - ctx.measureText(line1).width) / 2, infoY + 18);
+      }
 
-      ctx.font = '500 23px Inter, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#9BB2CE';
-      const waTxt = 'WhatsApp (22) 99916-2793  ·  Atendimento direto';
-      ctx.fillText(waTxt, (W - ctx.measureText(waTxt).width) / 2, infoY + 56);
+      if (data.footerContact) {
+        ctx.font = '600 24px Inter, "Segoe UI", sans-serif';
+        ctx.fillStyle = th.accent2;
+        ctx.fillText(data.footerContact, (W - ctx.measureText(data.footerContact).width) / 2, infoY + 62);
+      }
 
-      ctx.font = '600 21px Inter, "Segoe UI", sans-serif';
-      ctx.fillStyle = th.accent1;
-      const stickerHint = 'Chame no Direct ou clique no link abaixo';
-      ctx.fillText(stickerHint, (W - ctx.measureText(stickerHint).width) / 2, infoY + 112);
-    } else if (isWaStatus) {
-      const infoY = H - 280;
-      ctx.fillStyle = divGrad;
-      ctx.fillRect(padX, infoY - 30, contentW, 2);
-
-      ctx.font = '700 28px Montserrat, "Segoe UI", sans-serif';
-      ctx.fillStyle = th.accent2;
-      const replyTxt = 'Responda este Status para pedir seu orçamento';
-      ctx.fillText(replyTxt, (W - ctx.measureText(replyTxt).width) / 2, infoY + 16);
-
-      ctx.font = '600 24px Inter, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#F8FAFC';
-      const contactTxt = 'vibetechcmd.com.br  ·  (22) 99916-2793';
-      ctx.fillText(contactTxt, (W - ctx.measureText(contactTxt).width) / 2, infoY + 66);
+      if (data.footerNote) {
+        ctx.font = '500 20px Inter, "Segoe UI", sans-serif';
+        ctx.fillStyle = '#9BB2CE';
+        ctx.fillText(data.footerNote, (W - ctx.measureText(data.footerNote).width) / 2, infoY + 102);
+      }
     } else {
-      const footerY = H - 118;
+      // Feed Quadrado e Feed Retrato 4:5
+      const footerY = H - 116;
       ctx.fillStyle = divGrad;
       ctx.fillRect(padX, footerY - 22, contentW, 2);
 
-      ctx.font = '700 25px Montserrat, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#F8FAFC';
-      ctx.fillText('vibetechcmd.com.br', padX, footerY + 22);
+      if (data.footerSite) {
+        ctx.font = '700 25px Montserrat, "Segoe UI", sans-serif';
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillText(data.footerSite, padX, footerY + 22);
+      }
+      if (data.footerContact) {
+        ctx.font = '500 21px Inter, "Segoe UI", sans-serif';
+        ctx.fillStyle = '#9BB2CE';
+        ctx.fillText(data.footerContact, padX, footerY + 56);
+      }
 
-      ctx.font = '500 21px Inter, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#9BB2CE';
-      ctx.fillText('WhatsApp (22) 99916-2793', padX, footerY + 56);
-
-      ctx.font = '600 20px Inter, "Segoe UI", sans-serif';
-      ctx.fillStyle = th.accent1;
-      const rightTop = 'Mais detalhes na legenda';
-      ctx.fillText(rightTop, W - padX - ctx.measureText(rightTop).width, footerY + 22);
-
-      ctx.font = '500 19px Inter, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#8FA8C8';
-      const rightSub = `Link na bio · ${data.handle || '@vibetechcmd'}`;
-      ctx.fillText(rightSub, W - padX - ctx.measureText(rightSub).width, footerY + 54);
+      if (data.footerNote) {
+        ctx.font = '600 20px Inter, "Segoe UI", sans-serif';
+        ctx.fillStyle = th.accent1;
+        ctx.fillText(data.footerNote, W - padX - ctx.measureText(data.footerNote).width, footerY + 22);
+      }
+      if (data.footerShowHandle && data.handle) {
+        ctx.font = '500 19px Inter, "Segoe UI", sans-serif';
+        ctx.fillStyle = '#8FA8C8';
+        const rightSub = data.handle;
+        ctx.fillText(rightSub, W - padX - ctx.measureText(rightSub).width, footerY + 54);
+      }
     }
 
     ctx.strokeStyle = 'rgba(0, 217, 245, 0.18)';
     ctx.lineWidth = 4;
     ctx.strokeRect(2, 2, W - 4, H - 4);
+  }
+
+  function drawInlineImageCard(ctx, img, x, y, w, h, th, useWatermark) {
+    ctx.save();
+    roundRectPath(ctx, x, y, w, h, 20);
+    ctx.fillStyle = '#071326';
+    ctx.fill();
+    ctx.strokeStyle = th.cardBorder;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.clip();
+    drawCoverImage(ctx, img, x, y, w, h);
+    if (useWatermark) drawDiagonalWatermark(ctx, x, y, w, h);
+    ctx.restore();
   }
 
   function applyPreset(key) {
@@ -795,42 +885,34 @@
     if ($('soc-title')) $('soc-title').value = p.title;
     if ($('soc-highlight')) $('soc-highlight').value = p.highlight;
     if ($('soc-subtitle')) $('soc-subtitle').value = p.subtitle;
-    if ($('soc-b1')) $('soc-b1').value = p.bullets[0] || '';
-    if ($('soc-b2')) $('soc-b2').value = p.bullets[1] || '';
-    if ($('soc-b3')) $('soc-b3').value = p.bullets[2] || '';
-    if ($('soc-b4')) $('soc-b4').value = p.bullets[3] || '';
     if ($('soc-caption')) $('soc-caption').value = p.caption || '';
+    setBullets(p.bullets || []);
 
     document.querySelectorAll('.preset-pill').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.preset === key);
     });
-    syncEditorVisibility();
     renderCanvas();
   }
 
   function applyDraftFields(draft, toastText) {
     if (!draft) return;
-    const bullets = Array.isArray(draft.bullets) ? draft.bullets : [];
     if ($('soc-layout') && draft.layout_style) $('soc-layout').value = draft.layout_style;
     if ($('soc-badge') && draft.badge !== undefined) $('soc-badge').value = draft.badge || '';
     if ($('soc-title') && draft.title !== undefined) $('soc-title').value = draft.title || '';
     if ($('soc-highlight') && draft.highlight !== undefined) $('soc-highlight').value = draft.highlight || '';
     if ($('soc-subtitle') && draft.subtitle !== undefined) $('soc-subtitle').value = draft.subtitle || '';
-    if ($('soc-b1')) $('soc-b1').value = bullets[0] || '';
-    if ($('soc-b2')) $('soc-b2').value = bullets[1] || '';
-    if ($('soc-b3')) $('soc-b3').value = bullets[2] || '';
-    if ($('soc-b4')) $('soc-b4').value = bullets[3] || '';
     if ($('soc-theme') && draft.theme && THEMES[draft.theme]) $('soc-theme').value = draft.theme;
     if ($('soc-format') && draft.format && FORMATS[draft.format]) $('soc-format').value = draft.format;
+    if ($('soc-footer-note') && draft.footer_note !== undefined) $('soc-footer-note').value = draft.footer_note;
     if ($('soc-caption') && draft.caption !== undefined) $('soc-caption').value = draft.caption || '';
+    if (Array.isArray(draft.bullets)) setBullets(draft.bullets);
 
     document.querySelectorAll('.preset-pill').forEach((btn) => btn.classList.remove('active'));
-    syncEditorVisibility();
     renderCanvas();
     if (toastText) showStudioToast(toastText);
   }
 
-  /* ==================== PERMISSÃO DINÂMICA DE MICROFONE + VOZ IA ==================== */
+  /* ==================== MICROFONE UNIVERSAL (PERMISSÃO DIRETA + SPEECH + WHISPER) ==================== */
   function setVoiceStatus(text, isError = false) {
     const el = $('soc-voice-status');
     if (!el) return;
@@ -839,7 +921,6 @@
   }
 
   function updateMicUi(recording) {
-    isRecording = recording;
     const btn = $('btn-soc-mic');
     if (!btn) return;
     btn.classList.toggle('is-recording', recording);
@@ -854,17 +935,17 @@
     if (!modal) return;
 
     if (state === 'denied') {
-      if (title) title.textContent = 'Microfone bloqueado neste navegador';
+      if (title) title.textContent = 'Microfone bloqueado no navegador';
       if (desc) {
         desc.textContent =
-          'O navegador bloqueou o microfone anteriormente. Toque no ícone de cadeado ou configurações na barra de endereço lá em cima, mude Microfone para "Permitir" e clique no botão abaixo.';
+          'Toque no ícone de cadeado ou configurações na barra de endereço lá em cima, mude Microfone para "Permitir", recarregue a página e clique abaixo.';
       }
-      if (allowBtn) allowBtn.textContent = '🔄 Verificar e Ativar Microfone';
+      if (allowBtn) allowBtn.textContent = '🔄 Tentar Ativar Novamente';
     } else {
       if (title) title.textContent = 'Autorizar acesso ao Microfone';
       if (desc) {
         desc.textContent =
-          'Ao clicar em "Autorizar Microfone Agora", o aparelho exibirá a confirmação oficial de permissão para você falar sua ideia e a IA montar a publicação automaticamente.';
+          'Clique no botão abaixo para o navegador solicitar a permissão do microfone e você já falar sua ideia de publicação diretamente para o Agente de IA.';
       }
       if (allowBtn) allowBtn.textContent = '🎙️ Autorizar Microfone Agora';
     }
@@ -873,19 +954,6 @@
 
   function closeMicModal() {
     $('mic-permission-modal')?.classList.add('is-hidden');
-  }
-
-  async function requestMicHardwarePermission() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      return { ok: true }; // fallback direto para SpeechRecognition
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((track) => track.stop());
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, name: err && err.name ? err.name : 'NotAllowedError' };
-    }
   }
 
   async function runVoiceAssistant() {
@@ -899,9 +967,9 @@
     const applyBtn = $('btn-soc-voice-apply');
     if (applyBtn) {
       applyBtn.disabled = true;
-      applyBtn.textContent = 'Interpretando com IA...';
+      applyBtn.textContent = 'Agente IA montando arte...';
     }
-    setVoiceStatus('Interpretando sua ideia e adaptando estilo, arte e legenda...');
+    setVoiceStatus('Agente Criativo interpretando seu pedido e adaptando a arte + legenda...');
 
     try {
       const res = await apiCall('/api/social-posts/voice-assist', {
@@ -926,15 +994,75 @@
     }
   }
 
-  function startSpeechRecognition() {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setVoiceStatus(
-        'Este navegador não suporta ditado por voz nativo. Digite sua ideia no campo acima e clique em "Interpretar e Montar Arte".',
-        true
-      );
+  function stopAnyRecording() {
+    if (recordingMode === 'speech' && recognition) {
+      try { recognition.stop(); } catch {}
+    } else if (recordingMode === 'whisper' && mediaRecorder && mediaRecorder.state !== 'inactive') {
+      try { mediaRecorder.stop(); } catch {}
+    }
+  }
+
+  function startWhisperAudioRecording(stream) {
+    mediaStream = stream;
+    audioChunks = [];
+    recordingMode = 'whisper';
+    try {
+      mediaRecorder = new MediaRecorder(stream);
+    } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      recordingMode = null;
+      setVoiceStatus('Gravação indisponível neste navegador. Digite seu pedido no campo acima.', true);
       return;
     }
+
+    mediaRecorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) audioChunks.push(ev.data);
+    };
+
+    mediaRecorder.onstop = async () => {
+      updateMicUi(false);
+      recordingMode = null;
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+      const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+      if (blob.size < 200) {
+        setVoiceStatus('Áudio muito curto. Fale novamente ou digite seu pedido.', true);
+        return;
+      }
+      setVoiceStatus('Transcrevendo seu áudio com Cloudflare Whisper IA...');
+      try {
+        const res = await fetch('/api/social-posts/transcribe', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: blob
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.text) throw new Error(data.error || 'Não consegui entender o áudio.');
+        if ($('soc-voice-input')) $('soc-voice-input').value = data.text;
+        await runVoiceAssistant();
+      } catch (err) {
+        setVoiceStatus(err.message || 'Erro ao transcrever áudio.', true);
+      }
+    };
+
+    mediaRecorder.start();
+    updateMicUi(true);
+    setVoiceStatus('🎙️ Gravando áudio... fale sua ideia e clique em "Parar e Interpretar Áudio" quando terminar.');
+  }
+
+  function startLiveRecordingWithStream(stream) {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      // Fallback universal via MediaRecorder + Cloudflare Workers AI Whisper!
+      startWhisperAudioRecording(stream);
+      return;
+    }
+
+    // Libera o stream de hardware para o SpeechRecognition usar o microfone sem conflito
+    stream.getTracks().forEach((t) => t.stop());
 
     finalTranscriptBuffer = '';
     const inputEl = $('soc-voice-input');
@@ -944,10 +1072,11 @@
     recognition.lang = 'pt-BR';
     recognition.continuous = true;
     recognition.interimResults = true;
+    recordingMode = 'speech';
 
     recognition.onstart = () => {
       updateMicUi(true);
-      setVoiceStatus('🎙️ Ouvindo... fale normalmente o que quer publicar e clique em "Parar" quando terminar.');
+      setVoiceStatus('🎙️ Ouvindo... fale normalmente e clique em "Parar e Interpretar Áudio" ao finalizar.');
     };
 
     recognition.onresult = (event) => {
@@ -964,73 +1093,63 @@
     };
 
     recognition.onerror = (event) => {
+      const errCode = event && event.error ? event.error : 'unknown';
+      recordingMode = null;
       updateMicUi(false);
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+      if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
         openMicModal('denied');
       } else {
-        setVoiceStatus('Não consegui captar o áudio. Tente novamente ou digite seu pedido.', true);
+        setVoiceStatus('Falha no ditado nativo. Clique novamente ou digite seu pedido acima.', true);
       }
     };
 
     recognition.onend = () => {
-      const wasRecording = isRecording;
+      const wasSpeech = recordingMode === 'speech';
+      recordingMode = null;
       updateMicUi(false);
       const text = ($('soc-voice-input')?.value || '').trim();
-      if (wasRecording && text) runVoiceAssistant();
+      if (wasSpeech && text) runVoiceAssistant();
     };
 
     try {
       recognition.start();
     } catch {
+      recordingMode = null;
       updateMicUi(false);
-      setVoiceStatus('Erro ao iniciar o microfone. Tente novamente.', true);
+      setVoiceStatus('Não foi possível iniciar o microfone. Tente novamente.', true);
+    }
+  }
+
+  async function requestMicAndRecordDirect() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setVoiceStatus('Microfone não disponível neste navegador/contexto. Use o campo de texto acima.', true);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      closeMicModal();
+      startLiveRecordingWithStream(stream);
+    } catch (err) {
+      const name = err && err.name ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        openMicModal('denied');
+        setVoiceStatus('Permissão de microfone negada. Libere no ícone de cadeado da barra de endereço.', true);
+      } else {
+        setVoiceStatus(`Erro ao acessar microfone (${name || 'verifique se há microfone conectado'}).`, true);
+      }
     }
   }
 
   async function handleMicButtonClick() {
-    if (isRecording && recognition) {
-      recognition.stop();
+    if (recordingMode) {
+      stopAnyRecording();
       return;
     }
-
-    // Verifica estado atual da permissão de microfone antes de gravar
-    let permState = 'prompt';
-    if (navigator.permissions && navigator.permissions.query) {
-      try {
-        const status = await navigator.permissions.query({ name: 'microphone' });
-        permState = status.state; // 'granted' | 'prompt' | 'denied'
-      } catch {
-        permState = 'prompt';
-      }
-    }
-
-    if (permState === 'granted') {
-      startSpeechRecognition();
-    } else {
-      openMicModal(permState);
-    }
+    // Dispara getUserMedia diretamente dentro do clique para abrir o pop-up nativo do navegador imediatamente!
+    await requestMicAndRecordDirect();
   }
 
-  async function handleMicModalAllow() {
-    const allowBtn = $('btn-mic-modal-allow');
-    if (allowBtn) {
-      allowBtn.disabled = true;
-      allowBtn.textContent = 'Solicitando permissão ao aparelho...';
-    }
-    const perm = await requestMicHardwarePermission();
-    if (allowBtn) allowBtn.disabled = false;
-
-    if (perm.ok) {
-      closeMicModal();
-      showStudioToast('Microfone autorizado! Pode falar sua ideia.');
-      startSpeechRecognition();
-    } else {
-      openMicModal('denied');
-      setVoiceStatus('Permissão de microfone negada. Libere no ícone de cadeado da barra de endereço.', true);
-    }
-  }
-
-  /* ==================== UPLOAD DE PRINT / FUNDO ==================== */
+  /* ==================== UPLOAD DE IMAGEM / PRINT ==================== */
   function handleImageUpload(event) {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
@@ -1040,13 +1159,8 @@
       img.onload = () => {
         uploadedBgImg = img;
         $('btn-soc-clear-img')?.classList.remove('is-hidden');
-        // Se estava em padrão e o usuário escolheu mockup, já muda para Vitrine de Site automaticamente
-        if ($('soc-bg-mode')?.value === 'mockup' && $('soc-layout')?.value !== 'vitrine_site') {
-          $('soc-layout').value = 'vitrine_site';
-          syncEditorVisibility();
-        }
         renderCanvas();
-        showStudioToast('Imagem carregada na arte com marca d\'água VibeTech!');
+        showStudioToast('Imagem carregada na arte! Troque o modo de exibição se quiser mockup ou fundo.');
       };
       img.src = e.target.result;
     };
@@ -1152,9 +1266,7 @@
       const res = await apiCall('/api/social-posts');
       savedPosts = res.posts || [];
       renderRadarList();
-    } catch {
-      // Silencioso antes do login
-    }
+    } catch {}
   }
 
   function downloadPng() {
@@ -1192,7 +1304,7 @@
       await apiCall('/api/social-posts', {
         method: 'POST',
         body: JSON.stringify({
-          title: data.title,
+          title: data.title || 'Publicação VibeTech',
           highlight: data.highlight,
           badge: data.badge,
           subtitle: data.subtitle,
@@ -1240,29 +1352,37 @@
       btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
     });
 
+    $('soc-format')?.addEventListener('change', () => {
+      const fmt = $('soc-format').value;
+      const noteEl = $('soc-footer-note');
+      if (noteEl) {
+        if (fmt === 'whatsapp_status' && noteEl.value === 'Mais detalhes na legenda') {
+          noteEl.value = '';
+        } else if ((fmt === 'square' || fmt === 'portrait') && !noteEl.value) {
+          noteEl.value = 'Mais detalhes na legenda';
+        }
+      }
+      renderCanvas();
+    });
+
     [
-      'soc-format', 'soc-layout', 'soc-theme', 'soc-bg-mode', 'soc-watermark',
-      'soc-badge', 'soc-title', 'soc-highlight', 'soc-subtitle',
-      'soc-b1', 'soc-b2', 'soc-b3', 'soc-b4', 'soc-handle'
+      'soc-layout', 'soc-theme', 'soc-bg-mode', 'soc-mockup-url', 'soc-watermark',
+      'soc-badge', 'soc-title', 'soc-highlight', 'soc-subtitle', 'soc-handle',
+      'soc-footer-site', 'soc-footer-contact', 'soc-footer-note', 'soc-footer-show-handle'
     ].forEach((id) => {
       const el = $(id);
       if (el) {
-        el.addEventListener('input', () => {
-          syncEditorVisibility();
-          renderCanvas();
-        });
-        el.addEventListener('change', () => {
-          syncEditorVisibility();
-          renderCanvas();
-        });
+        el.addEventListener('input', renderCanvas);
+        el.addEventListener('change', renderCanvas);
       }
     });
 
+    $('btn-soc-add-bullet')?.addEventListener('click', () => addBullet(''));
     $('soc-bg-file')?.addEventListener('change', handleImageUpload);
     $('btn-soc-clear-img')?.addEventListener('click', clearUploadedImage);
 
     $('btn-soc-mic')?.addEventListener('click', handleMicButtonClick);
-    $('btn-mic-modal-allow')?.addEventListener('click', handleMicModalAllow);
+    $('btn-mic-modal-allow')?.addEventListener('click', requestMicAndRecordDirect);
     $('btn-mic-modal-cancel')?.addEventListener('click', () => {
       closeMicModal();
       $('soc-voice-input')?.focus();

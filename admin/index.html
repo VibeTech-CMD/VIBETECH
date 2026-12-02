@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/admin/admin.css?v=20261202">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261202b">
 </head>
 <body>
   <!-- ==================== LOGIN MASTER ==================== -->
@@ -459,30 +459,37 @@
             <!-- Bloco de Imagem / Print de Site + Marca d'água -->
             <div class="upload-box" id="soc-bg-panel">
               <div class="upload-box-head">
-                <strong>🖼️ Print de Site / Imagem de Fundo (Opcional)</strong>
+                <strong>🖼️ Imagem / Print de Site na Arte (Opcional)</strong>
                 <button type="button" class="btn btn-secondary btn-sm is-hidden" id="btn-soc-clear-img">Remover imagem</button>
               </div>
               <div class="grid-2" style="margin-top:10px;">
                 <div class="field" style="margin-bottom:0;">
-                  <label for="soc-bg-file">Enviar print do site ou fundo (PNG/JPG)</label>
+                  <label for="soc-bg-file">Enviar print do site ou foto (PNG/JPG)</label>
                   <input type="file" class="input" id="soc-bg-file" accept="image/*" style="padding:7px 10px;">
                 </div>
                 <div class="field" style="margin-bottom:0;">
                   <label for="soc-bg-mode">Como exibir a imagem</label>
                   <select class="select" id="soc-bg-mode">
-                    <option value="mockup">Dentro de Mockup de Navegador (Vitrine)</option>
-                    <option value="backdrop">Como Fundo Estilizado da Arte</option>
+                    <option value="card_visual">Imagem + Tópicos juntos na arte</option>
+                    <option value="mockup">Mockup de Navegador (Vitrine Full)</option>
+                    <option value="backdrop">Fundo Estilizado da Arte</option>
                   </select>
                 </div>
               </div>
-              <label class="wm-check">
-                <input type="checkbox" id="soc-watermark" checked>
-                <span>Aplicar <strong>Marca d'Água oficial VibeTech|CMD</strong> sobre o print (proteção visual)</span>
-              </label>
+              <div class="grid-2" style="margin-top:10px;align-items:center;">
+                <div class="field" style="margin-bottom:0;">
+                  <label for="soc-mockup-url">Link exibido na barra do Mockup</label>
+                  <input class="input" id="soc-mockup-url" value="https://vibetechcmd.com.br" placeholder="https://seuprojeto.com.br">
+                </div>
+                <label class="wm-check" style="margin-top:18px;">
+                  <input type="checkbox" id="soc-watermark" checked>
+                  <span>Aplicar <strong>Marca d'Água VibeTech|CMD</strong></span>
+                </label>
+              </div>
             </div>
 
             <div class="grid-2">
-              <div class="field"><label for="soc-badge">Selo Superior (Badge)</label><input class="input" id="soc-badge"></div>
+              <div class="field"><label for="soc-badge">Selo Superior (Badge — deixe vazio para ocultar)</label><input class="input" id="soc-badge"></div>
               <div class="field"><label for="soc-handle">Seu @ do Instagram</label><input class="input" id="soc-handle" value="@vibetechcmd" placeholder="@vibetechcmd"></div>
             </div>
 
@@ -490,11 +497,28 @@
             <div class="field"><label for="soc-highlight">Linha de Destaque (Gradiente Ciano/Teal)</label><input class="input" id="soc-highlight"></div>
             <div class="field"><label for="soc-subtitle">Texto Principal / Aviso / Apoio</label><textarea class="textarea" id="soc-subtitle" rows="3"></textarea></div>
 
-            <div id="soc-bullets-wrap">
-              <div class="field"><label for="soc-b1">Tópico / Ferramenta 1</label><input class="input" id="soc-b1"></div>
-              <div class="field"><label for="soc-b2">Tópico / Ferramenta 2</label><input class="input" id="soc-b2"></div>
-              <div class="field"><label for="soc-b3">Tópico / Ferramenta 3</label><input class="input" id="soc-b3"></div>
-              <div class="field is-hidden" id="soc-b4-wrap"><label for="soc-b4">Ferramenta / Ideia 4 (Grade 2×2)</label><input class="input" id="soc-b4" placeholder="Ex.: Integração direta com WhatsApp"></div>
+            <div id="soc-bullets-wrap" class="bullets-editor-box">
+              <div class="bullets-head">
+                <label style="margin:0;font-size:.82rem;font-weight:700;color:#dce4ed;">Tópicos / Cards da Arte (<span id="soc-bullets-count">3</span>/6)</label>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-soc-add-bullet">+ Adicionar Tópico</button>
+              </div>
+              <div id="soc-bullets-list" style="display:grid;gap:8px;margin-top:8px;"></div>
+            </div>
+
+            <!-- Rodapé 100% Editável -->
+            <div class="footer-edit-box">
+              <div class="bullets-head" style="margin-bottom:10px;">
+                <strong style="font-size:.82rem;color:#dce4ed;">Rodapé da Arte (100% Editável)</strong>
+                <label class="wm-check" style="margin:0;">
+                  <input type="checkbox" id="soc-footer-show-handle" checked>
+                  <span>Mostrar @ no rodapé</span>
+                </label>
+              </div>
+              <div class="grid-3">
+                <div class="field" style="margin-bottom:0;"><label for="soc-footer-site">Site no Rodapé</label><input class="input" id="soc-footer-site" value="vibetechcmd.com.br"></div>
+                <div class="field" style="margin-bottom:0;"><label for="soc-footer-contact">WhatsApp / Contato</label><input class="input" id="soc-footer-contact" value="WhatsApp (22) 99916-2793"></div>
+                <div class="field" style="margin-bottom:0;"><label for="soc-footer-note">Texto Extra (opcional)</label><input class="input" id="soc-footer-note" value="Mais detalhes na legenda" placeholder="Ex.: Mais detalhes na legenda"></div>
+              </div>
             </div>
 
             <div class="field">
@@ -588,8 +612,8 @@
   </div>
 
   <div class="toast" id="admin-toast" role="status" aria-live="polite"></div>
-  <script src="/admin/prd-data.js?v=20261202" defer></script>
-  <script src="/admin/admin.js?v=20261202" defer></script>
-  <script src="/admin/social-studio.js?v=20261202" defer></script>
+  <script src="/admin/prd-data.js?v=20261202b" defer></script>
+  <script src="/admin/admin.js?v=20261202b" defer></script>
+  <script src="/admin/social-studio.js?v=20261202b" defer></script>
 </body>
 </html>

@@ -963,6 +963,35 @@ button, input, textarea, select { font-family: inherit; }
 }
 .wm-check input { width: 16px; height: 16px; accent-color: #00d9f5; }
 
+.bullets-editor-box,
+.footer-edit-box {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(120, 170, 235, .18);
+  background: rgba(5, 14, 29, .58);
+  margin-bottom: 14px;
+}
+.bullets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.bullet-editor-row {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.bullet-idx {
+  font-family: Montserrat, sans-serif;
+  font-size: .74rem;
+  font-weight: 800;
+  color: #00d9f5;
+  text-align: center;
+}
+
 /* Pop-up de Permissão de Microfone */
 .modal-backdrop {
   position: fixed;
