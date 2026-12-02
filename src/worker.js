@@ -1004,8 +1004,12 @@ async function handleApi(request, env, url) {
       return jsonResponse({ error: 'Fale ou digite o comando para o assistente interpretar.' }, 400);
     }
     const current = body.current && typeof body.current === 'object' ? body.current : {};
-    const adapted = await interpretVoiceToSocialPost(env, transcript, current);
-    return jsonResponse({ ok: true, draft: adapted });
+    try {
+      const adapted = await interpretVoiceToSocialPost(env, transcript, current);
+      return jsonResponse({ ok: true, draft: adapted });
+    } catch (err) {
+      return jsonResponse({ error: String(err && err.message ? err.message : 'Erro ao interpretar ideia com IA.') }, 500);
+    }
   }
 
   if (path === '/api/social-posts/transcribe' && method === 'POST') {
@@ -1151,100 +1155,153 @@ function buildFallbackVoiceDraft(transcript, current) {
   };
 }
 
+function extractJsonObject(aiRes) {
+  if (!aiRes) return null;
+  if (aiRes.response && typeof aiRes.response === 'object' && !Array.isArray(aiRes.response)) {
+    return aiRes.response;
+  }
+  const rawCandidate =
+    (typeof aiRes.response === 'string' && aiRes.response) ||
+    (aiRes.choices && aiRes.choices[0] && aiRes.choices[0].message && aiRes.choices[0].message.content) ||
+    (typeof aiRes.result === 'string' && aiRes.result) ||
+    '';
+
+  const stripped = String(rawCandidate)
+    .replace(/```json\s*/gi, '')
+    .replace(/```/g, '')
+    .trim();
+
+  const match = stripped.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  try {
+    return JSON.parse(match[0]);
+  } catch {
+    // Tenta recuperar se a IA colocou quebras de linha literais dentro de strings JSON
+    try {
+      const sanitized = match[0].replace(/[\u0000-\u0019]+/g, (m) => (m === '\n' || m === '\r' ? '\\n' : ' '));
+      return JSON.parse(sanitized);
+    } catch {
+      return null;
+    }
+  }
+}
+
 async function interpretVoiceToSocialPost(env, transcript, current) {
   const detectedFormat = detectFormatFromSpeech(transcript, current.format || 'square');
   const detectedTheme = detectThemeFromSpeech(transcript, current.theme || 'vibetech');
   const detectedLayout = detectLayoutFromSpeech(transcript, current.layout_style || 'padrao');
 
-  if (env.AI && typeof env.AI.run === 'function') {
+  if (!env.AI || typeof env.AI.run !== 'function') {
+    throw new Error('Serviço de IA (Workers AI) não está ativo neste ambiente.');
+  }
+
+  const systemPrompt = [
+    'Você é o Diretor Criativo, Estrategista de Marketing Digital e Copywriter Sênior da VibeTech|CMD (estúdio de criação de sites, landing pages, web design, aplicativos e sistemas web de Cleisson Martins Diogo, Macaé/RJ, site vibetechcmd.com.br, WhatsApp (22) 99916-2793).',
+    'O proprietário (Cleisson) vai falar ou digitar uma ideia solta, um conceito ou um pedido em português do Brasil.',
+    '',
+    'SUA MISSÃO PRINCIPAL (REGRA DE OURO):',
+    '- NUNCA copie, repita ou cole a frase falada pelo usuário como texto da publicação!',
+    '- INTERPRETE profundamente o conceito central, o público-alvo, a dor do cliente e o objetivo comercial por trás do que ele falou.',
+    '- A partir dessa interpretação, CRIE uma publicação 100% ORIGINAL, criativa, magnética e persuasiva, com textos independentes e conectados entre si (arte + legenda complementar).',
+    '- Se o ditado de voz tiver erros fonéticos (ex.: "vibe tec", "uatsap", "estoris"), entenda a intenção real e escreva em português impecável.',
+    '',
+    'REGRAS DE FORMATO E REDES SOCIAIS:',
+    '1. Instagram Feed ("square" ou "portrait"): não existe botão clicável na imagem — coloque a chamada para ação completa na legenda (caption) direcionando para vibetechcmd.com.br, link da bio e WhatsApp (22) 99916-2793.',
+    '2. Status do WhatsApp ("whatsapp_status"): nunca escreva "responda este status". Deixe footer_note vazio ("") ou bem discreto.',
+    '3. Quantidade de tópicos ("bullets"): respeite o que o usuário pedir (de 0 até 6 tópicos). Se ele pedir 5 tópicos, crie 5 tópicos originais e específicos para o nicho/ideia. Se ele pedir um aviso/comunicado sem tópicos, use layout_style "comunicado" e bullets [].',
+    '4. Se o usuário pedir um ajuste pontual sobre o estado atual (ex.: "muda só o tema para esmeralda", "adiciona mais 2 tópicos", "deixa o título mais agressivo"), preserve o que faz sentido e evolua exatamente o que ele pediu.',
+    '5. Escolha o melhor "layout_style":',
+    '   - "padrao": cards empilhados com 1 a 6 tópicos de valor;',
+    '   - "comunicado": mini texto editorial, aviso ou reflexão de alto impacto (sem tópicos);',
+    '   - "vitrine_site": apresentação de site/projeto com print e marca d\'água;',
+    '   - "ferramentas": grade 2×2 ou 2×3 apresentando 2 a 6 ferramentas, recursos ou ideias.',
+    '',
+    'RETORNE EXCLUSIVAMENTE UM JSON VÁLIDO (sem texto fora do JSON) com estas chaves exatas:',
+    '{',
+    '  "format": "square" | "portrait" | "story" | "whatsapp_status",',
+    '  "theme": "vibetech" | "emerald" | "deepspace",',
+    '  "layout_style": "padrao" | "comunicado" | "vitrine_site" | "ferramentas",',
+    '  "badge": "SELO CURTO EM MAIÚSCULAS (máx 34 caracteres)",',
+    '  "title": "Primeira parte impactante e original do título (máx 40 caracteres)",',
+    '  "highlight": "Continuação do título em destaque colorido (máx 36 caracteres)",',
+    '  "subtitle": "Texto persuasivo e original que desenvolve a ideia (máx 210 caracteres no comunicado, ou 145 nos demais)",',
+    '  "bullets": ["Benefício/ideia original 1", "Benefício/ideia original 2", "..."],',
+    '  "footer_note": "Mais detalhes na legenda" (ou "" no Status WhatsApp),',
+    '  "caption": "Legenda envolvente, original e complementar à arte (com quebras de linha \\n, emojis moderados, vibetechcmd.com.br, WhatsApp (22) 99916-2793 e 6 hashtags estratégicas)",',
+    '  "assistant_note": "1 frase curta explicando o conceito estratégico que você interpretou e criou."',
+    '}'
+  ].join('\n');
+
+  const userPrompt = JSON.stringify({
+    ideia_falada_pelo_usuario: transcript,
+    estado_atual_do_estudio: {
+      format: current.format || 'square',
+      theme: current.theme || 'vibetech',
+      layout_style: current.layout_style || 'padrao',
+      title: current.title || '',
+      highlight: current.highlight || '',
+      bullets: Array.isArray(current.bullets) ? current.bullets : []
+    },
+    pistas_detectadas: {
+      formato_sugerido: detectedFormat,
+      tema_sugerido: detectedTheme,
+      estilo_sugerido: detectedLayout
+    }
+  });
+
+  const modelsToTry = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct'];
+  let parsed = null;
+  let lastError = null;
+
+  for (const model of modelsToTry) {
     try {
-      const systemPrompt = [
-        'Você é o Agente Criativo e copywriter oficial da VibeTech|CMD (estúdio de criação de sites, landing pages, web design, aplicativos e sistemas web de Cleisson Martins Diogo, Macaé/RJ, site vibetechcmd.com.br, WhatsApp (22) 99916-2793).',
-        'O usuário vai falar ou escrever um comando em português para criar, modificar ou evoluir uma publicação para Instagram Feed, Instagram Stories ou Status do WhatsApp.',
-        'REGRAS OBRIGATÓRIAS:',
-        '1. Nunca coloque botão clicável falso para Instagram Feed — coloque o CTA detalhado na legenda (caption) direcionando para vibetechcmd.com.br, link da bio e WhatsApp (22) 99916-2793.',
-        '1B. Se a transcrição de voz tiver pequenos erros fonéticos de ditado (ex.: "vibe tec", "uatsap", "estoris"), corrija naturalmente para o português correto e para a marca "VibeTech|CMD".',
-        '2. No Status do WhatsApp, não use frases como "Responda este status". Deixe o rodapé limpo com site, WhatsApp e @instagram.',
-        '3. Respeite a quantidade de tópicos que o usuário pedir (de 0 até 6 tópicos no array "bullets"). Se ele pedir 5 tópicos, entregue 5. Se ele pedir um aviso sem tópicos, use layout_style "comunicado" e bullets [].',
-        '4. Se o usuário pedir apenas para ajustar algo específico do estado atual (ex.: "muda só o título", "adiciona mais um tópico", "troca para tema esmeralda"), preserve o restante do estado atual e altere exatamente o que ele pediu.',
-        '5. Escolha o melhor "layout_style":',
-        '   - "padrao": cards empilhados com 1 a 6 tópicos (aceita imagem opcional junto!);',
-        '   - "comunicado": mini texto editorial, aviso ou anúncio direto sem tópicos;',
-        '   - "vitrine_site": apresentação de site/projeto com print e marca d\'água;',
-        '   - "ferramentas": grade 2×2 ou 2×3 apresentando 2 a 6 ferramentas, recursos ou ideias.',
-        '6. Responda EXCLUSIVAMENTE com um objeto JSON válido (sem markdown, sem ```json, sem texto fora do JSON) contendo exatamente estas chaves:',
-        '   "format": "square" | "portrait" | "story" | "whatsapp_status"',
-        '   "theme": "vibetech" | "emerald" | "deepspace"',
-        '   "layout_style": "padrao" | "comunicado" | "vitrine_site" | "ferramentas"',
-        '   "badge": string curta em MAIÚSCULAS (máx 34 caracteres)',
-        '   "title": primeira parte impactante do título (máx 42 caracteres)',
-        '   "highlight": continuação do título em destaque colorido (máx 38 caracteres)',
-        '   "subtitle": texto principal/editorial claro e persuasivo (máx 220 caracteres no comunicado, ou 145 nos demais)',
-        '   "bullets": array com 0 a 6 tópicos curtos (máx 68 caracteres cada)',
-        '   "footer_note": nota curta opcional do rodapé (ex.: "Mais detalhes na legenda" no Feed, ou "" no Status WhatsApp)',
-        '   "caption": legenda completa para Instagram/WhatsApp com emojis moderados, detalhamento do serviço, link vibetechcmd.com.br, WhatsApp (22) 99916-2793 e 6 hashtags relevantes',
-        '   "assistant_note": 1 frase curta em português confirmando exatamente o que você criou ou adaptou.'
-      ].join('\n');
-
-      const userPrompt = JSON.stringify({
-        comando_de_voz: transcript,
-        estado_atual: {
-          format: current.format || 'square',
-          theme: current.theme || 'vibetech',
-          layout_style: current.layout_style || 'padrao',
-          badge: current.badge || '',
-          title: current.title || '',
-          highlight: current.highlight || '',
-          subtitle: current.subtitle || '',
-          bullets: Array.isArray(current.bullets) ? current.bullets : []
-        },
-        formato_sugerido: detectedFormat,
-        tema_sugerido: detectedTheme,
-        estilo_sugerido: detectedLayout
-      });
-
-      const aiRes = await env.AI.run('@cf/meta/llama-3.1-8b-instruct', {
+      const aiRes = await env.AI.run(model, {
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt }
         ],
-        max_tokens: 900,
-        temperature: 0.45
+        max_tokens: 1100,
+        temperature: 0.65,
+        response_format: { type: 'json_object' }
       });
-
-      const rawText = String(aiRes && (aiRes.response || aiRes.result || '')).trim();
-      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        const parsed = JSON.parse(jsonMatch[0]);
-        const validFormats = ['square', 'portrait', 'story', 'whatsapp_status'];
-        const validThemes = ['vibetech', 'emerald', 'deepspace'];
-        const validLayouts = ['padrao', 'comunicado', 'vitrine_site', 'ferramentas'];
-        const bullets = Array.isArray(parsed.bullets)
-          ? parsed.bullets.map((b) => String(b || '').trim()).filter(Boolean).slice(0, 6)
-          : [];
-
-        if (parsed.title) {
-          return {
-            format: validFormats.includes(parsed.format) ? parsed.format : detectedFormat,
-            theme: validThemes.includes(parsed.theme) ? parsed.theme : detectedTheme,
-            layout_style: validLayouts.includes(parsed.layout_style) ? parsed.layout_style : detectedLayout,
-            badge: String(parsed.badge || 'VIBETECH|CMD').trim().slice(0, 44),
-            title: String(parsed.title || '').trim().slice(0, 60),
-            highlight: String(parsed.highlight || '').trim().slice(0, 54),
-            subtitle: String(parsed.subtitle || '').trim().slice(0, 260),
-            bullets,
-            footer_note: parsed.footer_note !== undefined ? String(parsed.footer_note).trim().slice(0, 60) : undefined,
-            caption: String(parsed.caption || '').trim(),
-            assistant_note: String(parsed.assistant_note || 'Publicação adaptada pela IA a partir do seu comando.').trim()
-          };
-        }
+      const candidate = extractJsonObject(aiRes);
+      if (candidate && candidate.title) {
+        parsed = candidate;
+        break;
       }
-    } catch {
-      // Fallback inteligente
+    } catch (err) {
+      lastError = err;
     }
   }
 
-  return buildFallbackVoiceDraft(transcript, current);
+  if (!parsed) {
+    throw new Error(
+      `A IA não conseguiu estruturar a resposta desta vez (${lastError && lastError.message ? lastError.message : 'tente novamente'}).`
+    );
+  }
+
+  const validFormats = ['square', 'portrait', 'story', 'whatsapp_status'];
+  const validThemes = ['vibetech', 'emerald', 'deepspace'];
+  const validLayouts = ['padrao', 'comunicado', 'vitrine_site', 'ferramentas'];
+  const bullets = Array.isArray(parsed.bullets)
+    ? parsed.bullets.map((b) => String(b || '').trim()).filter(Boolean).slice(0, 6)
+    : [];
+
+  return {
+    format: validFormats.includes(parsed.format) ? parsed.format : detectedFormat,
+    theme: validThemes.includes(parsed.theme) ? parsed.theme : detectedTheme,
+    layout_style: validLayouts.includes(parsed.layout_style) ? parsed.layout_style : detectedLayout,
+    badge: String(parsed.badge || 'VIBETECH|CMD').trim().slice(0, 44),
+    title: String(parsed.title || '').trim().slice(0, 60),
+    highlight: String(parsed.highlight || '').trim().slice(0, 54),
+    subtitle: String(parsed.subtitle || '').trim().slice(0, 260),
+    bullets,
+    footer_note: parsed.footer_note !== undefined ? String(parsed.footer_note).trim().slice(0, 60) : undefined,
+    caption: String(parsed.caption || '').trim(),
+    assistant_note: String(
+      parsed.assistant_note || 'Conceito interpretado pela IA (Llama 3.3 70B) e publicação original gerada!'
+    ).trim()
+  };
 }
 
 /* ==================== RADAR AUTOMÁTICO DE PAUTAS (CRON A CADA 2 DIAS) ==================== */
