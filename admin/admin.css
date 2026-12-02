@@ -1081,6 +1081,8 @@ button, input, textarea, select { font-family: inherit; }
 /* ---------- Responsividade Completa: Tablet (<= 1080px) ---------- */
 @media (max-width: 1080px) {
   .main-wrap { padding: 16px; }
+  .panel, .modal-backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .panel { box-shadow: 0 10px 26px rgba(0, 0, 0, .32); }
   .split-layout {
     grid-template-columns: 1fr;
     gap: 18px;

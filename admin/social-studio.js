@@ -27,18 +27,21 @@
     o_que_fazemos: {
       layout: 'padrao',
       theme: 'vibetech',
-      badge: 'NOSSAS SOLUÇÕES · SOB MEDIDA',
-      title: 'Tudo que sua marca precisa',
-      highlight: 'para vender no digital.',
+      badge: 'SOLUÇÕES DIGITAIS · SOB MEDIDA',
+      title: 'Da ideia ao resultado com um',
+      highlight: 'site exclusivo.',
       subtitle:
-        'Do primeiro site institucional até sistemas completos de gestão — desenvolvemos projetos leves, seguros e prontos para escalar.',
+        'Desenvolvemos projetos sob medida, sem templates genéricos, com visual marcante, velocidade extrema no celular e foco real em atrair clientes.',
       bullets: [
-        'Sites Institucionais & Landing Pages de alta conversão',
-        'Aplicativos Web e Sistemas personalizados para sua rotina',
-        'Otimização para Google (SEO), celular e integração WhatsApp'
+        'Sites de Vendas & Landing Pages pensados para converter',
+        'Portfólios Profissionais que destacam seu trabalho',
+        'Sites Institucionais exclusivos (zero modelos genéricos)',
+        'Web Apps & Sistemas sob medida para sua rotina',
+        'Otimização para Google (SEO) e carregamento ultrarrápido',
+        'Atendimento direto com o desenvolvedor pelo WhatsApp'
       ],
       caption:
-        'O que a VibeTech|CMD desenvolve para o seu negócio? 💻⚡\n\n✅ Sites Institucionais modernos e profissionais\n✅ Landing Pages pensadas para anúncios e captação de clientes\n✅ Aplicativos e Sistemas Web sob medida para automatizar processos\n✅ Design responsivo (perfeito no celular) e estrutura otimizada para o Google\n\n🔗 Clique no link da bio ou acesse vibetechcmd.com.br!\n📲 WhatsApp direto com o desenvolvedor: (22) 99916-2793\n\n#VibeTechCMD #OQueFazemos #SitesProfissionais #LandingPage #SistemasWeb #DesenvolvimentoWeb'
+        'O que a VibeTech|CMD desenvolve para o seu negócio? 💻⚡\n\n✅ Sites de Vendas e Landing Pages de alta conversão\n✅ Portfólios Profissionais que valorizam sua marca\n✅ Sites Institucionais exclusivos (sem templates genéricos!)\n✅ Web Apps e Sistemas sob medida para automatizar processos\n✅ Estrutura otimizada para o Google e ultrarrápida no celular\n\n🔗 Clique no link da bio ou acesse vibetechcmd.com.br!\n📲 WhatsApp direto com o desenvolvedor: (22) 99916-2793\n\n#VibeTechCMD #OQueFazemos #SiteExclusivo #SitesDeVendas #WebApps #Portfolios #WebDesign'
     },
     por_que_escolher: {
       layout: 'padrao',
@@ -181,6 +184,15 @@
   let initialized = false;
   let freshCreationMode = false;
   let lastAiImagePrompt = '';
+  let renderDebounceTimer = null;
+
+  function scheduleRender(delay = 120) {
+    if (renderDebounceTimer) clearTimeout(renderDebounceTimer);
+    renderDebounceTimer = setTimeout(() => {
+      renderDebounceTimer = null;
+      requestAnimationFrame(() => renderCanvas());
+    }, delay);
+  }
 
   // Estado de gravação (suporta SpeechRecognition contínuo 10s/5s + MediaRecorder/Whisper fallback)
   let recognition = null;
@@ -263,7 +275,7 @@
       input.addEventListener('input', () => {
         const i = Number(input.dataset.bulletIdx);
         bulletsList[i] = input.value;
-        renderCanvas();
+        scheduleRender();
       });
     });
 
@@ -403,6 +415,8 @@
     canvas.width = fmt.w;
     canvas.height = fmt.h;
     const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     const W = fmt.w;
     const H = fmt.h;
     const isVertical = data.format === 'story' || data.format === 'whatsapp_status';
@@ -421,16 +435,16 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // 1B. Imagem como Fundo Estilizado
+    // 1B. Imagem como Fundo Estilizado (alta nitidez + contraste equilibrado)
     if (uploadedBgImg && data.bgMode === 'backdrop') {
       ctx.save();
-      ctx.globalAlpha = 0.28;
+      ctx.globalAlpha = 0.42;
       drawCoverImage(ctx, uploadedBgImg, 0, 0, W, H);
       ctx.restore();
       const overlay = ctx.createLinearGradient(0, 0, 0, H);
       overlay.addColorStop(0, 'rgba(5, 11, 24, 0.72)');
-      overlay.addColorStop(0.55, 'rgba(8, 22, 44, 0.64)');
-      overlay.addColorStop(1, 'rgba(4, 9, 20, 0.88)');
+      overlay.addColorStop(0.5, 'rgba(7, 19, 38, 0.56)');
+      overlay.addColorStop(1, 'rgba(4, 9, 20, 0.86)');
       ctx.fillStyle = overlay;
       ctx.fillRect(0, 0, W, H);
       if (data.watermark) drawDiagonalWatermark(ctx, 0, 0, W, H);
@@ -539,13 +553,13 @@
       curY += bH + (denseMode ? 22 : isVertical ? 36 : 24);
     }
 
-    // 7. Título Principal + Destaque
+    // 7. Título Principal + Destaque maior e mais evidente
     const titleSize = denseMode
-      ? isVertical ? 54 : 44
+      ? isVertical ? 52 : 42
       : data.layout_style === 'vitrine_site'
       ? isVertical ? 54 : 46
-      : isVertical ? 64 : isPortrait ? 56 : 50;
-    const titleLH = Math.round(titleSize * 1.14);
+      : isVertical ? 60 : isPortrait ? 54 : 48;
+    const titleLH = Math.round(titleSize * 1.15);
     ctx.font = `800 ${titleSize}px Montserrat, "Segoe UI", sans-serif`;
 
     if (data.title) {
@@ -557,13 +571,16 @@
     }
 
     if (data.highlight) {
+      const hlSize = titleSize + (isVertical ? 10 : 6);
+      const hlLH = Math.round(hlSize * 1.14);
+      ctx.font = `800 ${hlSize}px Montserrat, "Segoe UI", sans-serif`;
       const hlGrad = ctx.createLinearGradient(padX, curY, padX + contentW * 0.85, curY);
       hlGrad.addColorStop(0, th.accent1);
       hlGrad.addColorStop(1, th.accent2);
       ctx.fillStyle = hlGrad;
       wrapLines(ctx, data.highlight, contentW, 2).forEach((line) => {
-        ctx.fillText(line, padX, curY + titleSize * 0.85);
-        curY += titleLH;
+        ctx.fillText(line, padX, curY + hlSize * 0.85);
+        curY += hlLH;
       });
     }
 
@@ -755,13 +772,23 @@
       const availH = Math.max(120, bottomLimit - curY - 12);
 
       if (bullets.length) {
-        const imgReserve = hasCardImg ? Math.min(availH * 0.42, isVertical ? 460 : 240) : 0;
-        const listAvail = Math.max(140, availH - imgReserve - (hasCardImg ? 18 : 0));
-        const cardGap = bullets.length >= 5 ? 12 : isVertical ? 18 : 14;
+        const imgReserve = hasCardImg ? Math.min(availH * 0.38, isVertical ? 440 : 230) : 0;
+        const listAvail = Math.max(150, availH - imgReserve - (hasCardImg ? 20 : 0));
+        const cardGap = isVertical
+          ? bullets.length >= 5 ? 18 : 26
+          : bullets.length >= 5 ? 11 : 14;
         const maxPerCard = Math.floor((listAvail - cardGap * (bullets.length - 1)) / bullets.length);
-        const cardH = Math.min(isVertical ? 96 : 82, Math.max(58, maxPerCard));
-        const bFontSize = cardH < 70 ? 20 : isVertical ? 26 : 23;
-        const bLH = Math.round(bFontSize * 1.32);
+        // No 9:16 (Status/Stories), permite cards mais generosos para absorver todo o espaço vertical sem vazio!
+        const verticalCap = bullets.length <= 3 ? 168 : bullets.length === 4 ? 148 : bullets.length === 5 ? 130 : 116;
+        const cardH = Math.min(isVertical ? verticalCap : 84, Math.max(58, maxPerCard));
+        const bFontSize = cardH < 70 ? 20 : isVertical ? (cardH >= 120 ? 28 : 25) : 23;
+        const bLH = Math.round(bFontSize * 1.34);
+
+        // Centraliza o bloco de cards no espaço disponível no 9:16 quando não há imagem inline
+        const totalBlockH = bullets.length * cardH + (bullets.length - 1) * cardGap;
+        if (isVertical && !hasCardImg && listAvail - totalBlockH > 24) {
+          curY += Math.min(60, Math.floor((listAvail - totalBlockH) / 2));
+        }
 
         bullets.forEach((bText) => {
           ctx.font = `600 ${bFontSize}px Inter, "Segoe UI", sans-serif`;
@@ -1052,6 +1079,7 @@
         method: 'POST',
         body: JSON.stringify({
           prompt: lastAiImagePrompt,
+          format: data.format,
           topic: `${data.title} ${data.highlight}`.trim()
         })
       });
@@ -1547,15 +1575,18 @@
     });
 
     [
-      'soc-layout', 'soc-theme', 'soc-bg-mode', 'soc-mockup-url', 'soc-watermark',
-      'soc-badge', 'soc-title', 'soc-highlight', 'soc-subtitle', 'soc-handle',
-      'soc-footer-site', 'soc-footer-contact', 'soc-footer-note', 'soc-footer-show-handle'
+      'soc-layout', 'soc-theme', 'soc-bg-mode', 'soc-watermark', 'soc-footer-show-handle'
     ].forEach((id) => {
       const el = $(id);
-      if (el) {
-        el.addEventListener('input', renderCanvas);
-        el.addEventListener('change', renderCanvas);
-      }
+      if (el) el.addEventListener('change', () => renderCanvas());
+    });
+
+    [
+      'soc-mockup-url', 'soc-badge', 'soc-title', 'soc-highlight', 'soc-subtitle', 'soc-handle',
+      'soc-footer-site', 'soc-footer-contact', 'soc-footer-note'
+    ].forEach((id) => {
+      const el = $(id);
+      if (el) el.addEventListener('input', () => scheduleRender());
     });
 
     $('btn-soc-add-bullet')?.addEventListener('click', () => addBullet(''));

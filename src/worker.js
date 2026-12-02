@@ -1020,15 +1020,20 @@ async function handleApi(request, env, url) {
     }
     const body = await request.json().catch(() => ({}));
     const rawPrompt = String(body.prompt || '').trim();
+    const format = String(body.format || 'square');
+    const isVertical = format === 'story' || format === 'whatsapp_status';
     const fallbackTopic = String(body.topic || 'modern web design and digital studio').trim();
-    const finalPrompt =
-      rawPrompt ||
-      `Ultra-clean futuristic digital agency visual about ${fallbackTopic}, deep dark navy blue background, subtle glowing cyan and emerald light accents, sleek minimalist 3D glassmorphism, high contrast, studio lighting, zero text, no letters, no watermark`;
+    const qualitySuffix =
+      ', ultra crisp 8k digital art, razor sharp clean details, cinematic studio lighting, deep dark navy blue with subtle cyan and emerald accents, smooth gradients, high contrast, zero text, no letters, no numbers, no watermark';
+    const basePrompt = rawPrompt || `Futuristic minimalist digital studio background representing ${fallbackTopic}`;
+    const finalPrompt = `${basePrompt}${qualitySuffix}`.slice(0, 620);
 
     try {
       const res = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
-        prompt: finalPrompt.slice(0, 500),
-        num_steps: 4
+        prompt: finalPrompt,
+        num_steps: 8,
+        width: isVertical ? 768 : 1024,
+        height: isVertical ? 1280 : 1024
       });
       if (res && typeof res.image === 'string' && res.image.length > 100) {
         return jsonResponse({ ok: true, dataUrl: `data:image/jpeg;base64,${res.image}` });
@@ -1244,8 +1249,8 @@ async function interpretVoiceToSocialPost(env, transcript, current, opts = {}) {
     'BASE DE CONHECIMENTO OFICIAL DA VIBETECH|CMD (SEMPRE PRESENTE NO SEU CONTEXTO):',
     '- Marca: VibeTech|CMD | Fundador e Desenvolvedor: Cleisson Martins Diogo | Base: Macaé/RJ | Atendimento para todo o Brasil.',
     '- Site oficial: vibetechcmd.com.br | WhatsApp direto com o desenvolvedor: (22) 99916-2793.',
-    '- O que criamos: sites institucionais exclusivos, landing pages de alta conversão, web design sob medida, aplicativos web, sistemas internos personalizados, otimização SEO para aparecer no Google, performance extrema no celular e automações comerciais.',
-    '- Diferenciais reais: nada de templates genéricos copiados, visual dark/moderno ou personalizado para cada marca, atendimento direto com quem programa (sem robôs nem intermediários), infraestrutura global Cloudflare (rápida e segura), Briefing Interativo online e transparência total.',
+    '- O que criamos: sites de vendas, landing pages de alta conversão, portfólios profissionais, sites institucionais exclusivos (ZERO templates genéricos — nunca escreva "com template genérico"!), web apps, aplicativos web, sistemas internos personalizados, SEO no Google e automações comerciais.',
+    '- Diferenciais reais: sempre SEM templates genéricos, visual exclusivo sob medida para cada marca, atendimento direto com quem programa (sem robôs nem intermediários), infraestrutura global Cloudflare (rápida e segura), Briefing Interativo online e transparência total.',
     '- Ferramentas e projetos que criamos/usamos: ecossistema interno próprio (orçamentos, contratos com chancela, CRM/Kanban, Estúdio Social com IA, Radar Diário), sites reais como 4Ever Cerimonial, vitrines protegidas com marca d\'água, Cloudflare Workers/D1/AI.',
     '- Sempre que o usuário citar qualquer outro site, ferramenta, nicho de negócio ou ideia solta, conecte isso de forma inteligente à autoridade e aos serviços da VibeTech|CMD.',
     '',
@@ -1256,7 +1261,7 @@ async function interpretVoiceToSocialPost(env, transcript, current, opts = {}) {
     '2. Corrija naturalmente eventuais deslizes fonéticos do microfone (ex.: "vibe tec" → "VibeTech|CMD", "uatsap" → "WhatsApp", "estoris" → "Stories").',
     '3. Instagram Feed ("square" ou "portrait"): sem botão clicável falso na arte; toda a chamada para ação detalhada vai na legenda (caption) apontando para vibetechcmd.com.br, link da bio e WhatsApp (22) 99916-2793.',
     '4. Status do WhatsApp ("whatsapp_status"): nunca escreva "responda este status". Deixe footer_note vazio ("").',
-    '5. Quantidade de tópicos ("bullets"): respeite exatamente o que o usuário pedir (de 0 até 6). Se ele pedir um aviso/mini texto sem tópicos, use layout_style "comunicado" e bullets [].',
+    '5. Quantidade de tópicos ("bullets"): respeite exatamente o que o usuário pedir (de 0 até 6). No formato vertical ("whatsapp_status" ou "story") em layout "padrao" ou "ferramentas", crie POR PADRÃO 5 ou 6 tópicos bem variados (incluindo sites de vendas, portfólios, sites institucionais, web apps e sistemas sob medida) para preencher bem a tela sem deixar espaços vazios! Se o usuário pedir um aviso/mini texto sem tópicos, use layout_style "comunicado" e bullets [].',
     '6. Se "modo_criacao_do_zero" for true, ignore completamente qualquer texto anterior e crie uma ideia 100% nova e autoral. Se for false e o usuário pedir um ajuste pontual (ex.: "muda só o título", "coloca mais 2 tópicos"), evolua o estado atual.',
     '7. Gere também um "image_prompt" em INGLÊS (máx 300 chars) descrevendo uma arte de fundo futurista/editorial sem texto, no estilo visual da VibeTech (dark navy, cyan/emerald glow, clean composition) conectada ao tema do post, para o gerador Flux 1 Schnell.',
     '',
