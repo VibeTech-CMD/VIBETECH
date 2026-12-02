@@ -1014,11 +1014,25 @@ async function handleApi(request, env, url) {
     }
     try {
       const audioBuf = await request.arrayBuffer();
-      if (!audioBuf || audioBuf.byteLength < 200) {
+      if (!audioBuf || audioBuf.byteLength < 300) {
         return jsonResponse({ error: 'Áudio muito curto. Fale novamente.' }, 400);
       }
-      const audioBytes = Array.from(new Uint8Array(audioBuf));
-      const res = await env.AI.run('@cf/openai/whisper', { audio: audioBytes });
+      const bytes = new Uint8Array(audioBuf);
+      let bin = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+      }
+      const base64Audio = btoa(bin);
+
+      const res = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+        audio: base64Audio,
+        task: 'transcribe',
+        language: 'pt',
+        vad_filter: true,
+        initial_prompt:
+          'VibeTech CMD, site, aplicativo, Instagram, feed, stories, status do WhatsApp, tópico, tópicos, orçamento, legenda, marca d\'água, fundo, comunicado, ferramentas, tema esmeralda, azul.'
+      });
       const text = String((res && res.text) || '').trim();
       return jsonResponse({ ok: true, text });
     } catch (err) {
@@ -1149,6 +1163,7 @@ async function interpretVoiceToSocialPost(env, transcript, current) {
         'O usuário vai falar ou escrever um comando em português para criar, modificar ou evoluir uma publicação para Instagram Feed, Instagram Stories ou Status do WhatsApp.',
         'REGRAS OBRIGATÓRIAS:',
         '1. Nunca coloque botão clicável falso para Instagram Feed — coloque o CTA detalhado na legenda (caption) direcionando para vibetechcmd.com.br, link da bio e WhatsApp (22) 99916-2793.',
+        '1B. Se a transcrição de voz tiver pequenos erros fonéticos de ditado (ex.: "vibe tec", "uatsap", "estoris"), corrija naturalmente para o português correto e para a marca "VibeTech|CMD".',
         '2. No Status do WhatsApp, não use frases como "Responda este status". Deixe o rodapé limpo com site, WhatsApp e @instagram.',
         '3. Respeite a quantidade de tópicos que o usuário pedir (de 0 até 6 tópicos no array "bullets"). Se ele pedir 5 tópicos, entregue 5. Se ele pedir um aviso sem tópicos, use layout_style "comunicado" e bullets [].',
         '4. Se o usuário pedir apenas para ajustar algo específico do estado atual (ex.: "muda só o título", "adiciona mais um tópico", "troca para tema esmeralda"), preserve o restante do estado atual e altere exatamente o que ele pediu.',

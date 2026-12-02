@@ -1017,10 +1017,14 @@
   function finishRecordingSession() {
     keepListening = false;
     clearSilenceTimer();
-    if (recordingMode === 'speech' && recognition) {
+    updateMicUi(false); // Desativa imediatamente o estado vermelho do botão!
+    const activeMode = recordingMode;
+    if (activeMode === 'speech' && recognition) {
       try { recognition.stop(); } catch {}
-    } else if (recordingMode === 'whisper' && mediaRecorder && mediaRecorder.state !== 'inactive') {
+    } else if (activeMode === 'whisper' && mediaRecorder && mediaRecorder.state !== 'inactive') {
       try { mediaRecorder.stop(); } catch {}
+    } else {
+      recordingMode = null;
     }
   }
 
@@ -1033,12 +1037,16 @@
     audioChunks = [];
     recordingMode = 'whisper';
     keepListening = true;
+    const startedAt = Date.now();
+    let timerInterval = null;
+
     try {
       mediaRecorder = new MediaRecorder(stream);
     } catch {
       stream.getTracks().forEach((t) => t.stop());
       recordingMode = null;
       keepListening = false;
+      updateMicUi(false);
       setVoiceStatus('Gravação indisponível neste navegador. Digite seu pedido no campo acima.', true);
       return;
     }
@@ -1048,6 +1056,7 @@
     };
 
     mediaRecorder.onstop = async () => {
+      if (timerInterval) clearInterval(timerInterval);
       clearSilenceTimer();
       keepListening = false;
       updateMicUi(false);
@@ -1057,11 +1066,11 @@
         mediaStream = null;
       }
       const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
-      if (blob.size < 200) {
+      if (blob.size < 300) {
         setVoiceStatus('Áudio muito curto. Fale novamente ou digite seu pedido.', true);
         return;
       }
-      setVoiceStatus('Transcrevendo seu áudio com Cloudflare Whisper IA...');
+      setVoiceStatus('Transcrevendo seu áudio em português (Whisper Large V3 Turbo)...');
       try {
         const res = await fetch('/api/social-posts/transcribe', {
           method: 'POST',
@@ -1078,9 +1087,17 @@
       }
     };
 
-    mediaRecorder.start();
+    mediaRecorder.start(250);
     updateMicUi(true);
-    setVoiceStatus('🎙️ Gravando áudio... fale com calma e clique em "Parar e Interpretar Áudio" quando terminar.');
+    timerInterval = setInterval(() => {
+      if (recordingMode !== 'whisper') {
+        clearInterval(timerInterval);
+        return;
+      }
+      const sec = Math.floor((Date.now() - startedAt) / 1000);
+      setVoiceStatus(`🎙️ Gravando áudio (${sec}s)... fale normalmente e clique em "Parar e Interpretar Áudio" ao terminar.`);
+    }, 500);
+    setVoiceStatus('🎙️ Gravando áudio (0s)... fale normalmente e clique em "Parar e Interpretar Áudio" ao terminar.');
   }
 
   function startLiveRecordingWithStream(stream) {
@@ -1101,42 +1118,43 @@
 
     const launchRecognitionInstance = () => {
       if (!keepListening) return;
+      let instanceTranscript = '';
       recognition = new SpeechRec();
       recognition.lang = 'pt-BR';
       recognition.continuous = true;
       recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
       recordingMode = 'speech';
 
       recognition.onstart = () => {
         updateMicUi(true);
         if (!hasSpokenYet) {
-          setVoiceStatus('🎙️ Ouvindo... pode falar com calma (aguarda até 10s e conclui após 5s em silêncio).');
+          setVoiceStatus('🎙️ Ouvindo ao vivo... o texto aparecerá na caixa acima enquanto você fala (encerra após 5s em silêncio).');
           scheduleAutoFinish(INITIAL_WAIT_MS);
         }
       };
 
       recognition.onresult = (event) => {
-        let interim = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const piece = event.results[i][0].transcript;
-          if (event.results[i].isFinal) {
-            finalTranscriptBuffer += `${piece} `;
-          } else {
-            interim += piece;
-          }
+        // Reconstrói o texto da instância atual sem duplicar palavras no Android/Chrome
+        let fullInstance = '';
+        for (let i = 0; i < event.results.length; i++) {
+          fullInstance += event.results[i][0].transcript;
         }
-        const combined = `${finalTranscriptBuffer}${interim}`.trim();
+        instanceTranscript = fullInstance.trim();
+        const combined = `${finalTranscriptBuffer} ${instanceTranscript}`.trim();
         if (combined) {
           hasSpokenYet = true;
-          if (inputEl) inputEl.value = combined;
-          setVoiceStatus('🎙️ Captando sua fala... concluirá automaticamente após 5s de silêncio ou ao clicar em Parar.');
+          if (inputEl) {
+            inputEl.value = combined;
+            inputEl.scrollTop = inputEl.scrollHeight;
+          }
+          setVoiceStatus('🎙️ Transcrevendo ao vivo... concluirá sozinho após 5s de silêncio ou ao clicar em Parar.');
           scheduleAutoFinish(SILENCE_AFTER_SPEECH_MS);
         }
       };
 
       recognition.onerror = async (event) => {
         const errCode = event && event.error ? event.error : 'unknown';
-        // Ignora pausas curtas ('no-speech' / 'aborted') para não cortar sua fala em 2 segundos!
         if (errCode === 'no-speech' || errCode === 'aborted') {
           return;
         }
@@ -1148,11 +1166,11 @@
           openMicModal('denied');
           return;
         }
-        // Se o ditado nativo falhar por rede/serviço, troca automaticamente para gravação Whisper IA!
         if (errCode === 'network' && !hasSpokenYet) {
           keepListening = false;
           clearSilenceTimer();
           recordingMode = null;
+          updateMicUi(false);
           try {
             const fallbackStream = await navigator.mediaDevices.getUserMedia({ audio: true });
             startWhisperAudioRecording(fallbackStream);
@@ -1167,7 +1185,11 @@
       };
 
       recognition.onend = () => {
-        // Se ainda estamos dentro da janela de escuta (10s iniciais ou 5s pós-fala), reinicia silenciosamente!
+        // Salva o que foi falado nesta instância antes de reiniciar ou finalizar
+        if (instanceTranscript) {
+          finalTranscriptBuffer = `${finalTranscriptBuffer} ${instanceTranscript}`.trim();
+          instanceTranscript = '';
+        }
         if (keepListening) {
           setTimeout(() => {
             if (keepListening) launchRecognitionInstance();
