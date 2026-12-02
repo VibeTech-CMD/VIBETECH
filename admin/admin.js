@@ -661,7 +661,7 @@
       mClientSel.appendChild(o2);
     });
 
-    // Briefings recebidos
+    // Briefings recebidos (com Cópia p/ Prompt, Edição Completa, Exportar .TXT e Exclusão)
     const bList = document.getElementById('briefings-list');
     bList.innerHTML = '';
     if (!allBriefings.length) {
@@ -670,21 +670,33 @@
       allBriefings.forEach((b) => {
         const card = document.createElement('article');
         card.className = 'history-card';
+        const dt = b.created_at ? new Date(b.created_at).toLocaleDateString('pt-BR') : '';
         card.innerHTML = `
-          <div class="history-top"><span class="code-tag">Trilha: ${esc(b.track)}</span><span class="status-badge st-enviado">${esc(b.status)}</span></div>
+          <div class="history-top"><span class="code-tag">Trilha: ${esc(b.track)}</span><span class="status-badge st-enviado">${esc(b.status)}${dt ? ` · ${dt}` : ''}</span></div>
           <h3>${esc(b.client_name)}${b.client_company ? ` · ${esc(b.client_company)}` : ''}</h3>
           <div class="history-meta">${esc(b.client_whatsapp)} ${b.client_email ? `· ${esc(b.client_email)}` : ''}</div>
           <div class="history-actions"></div>
         `;
         const act = card.querySelector('.history-actions');
-        const bView = document.createElement('button');
-        bView.className = 'btn btn-secondary btn-sm';
-        bView.textContent = 'Ver Resumo';
-        bView.onclick = () => alert(b.brainstorm_summary || 'Sem resumo.');
+
+        const bCopy = document.createElement('button');
+        bCopy.className = 'btn btn-success btn-sm';
+        bCopy.textContent = '📋 Copiar p/ Prompt';
+        bCopy.onclick = () => copyBriefingForPrompt(b);
+
+        const bEdit = document.createElement('button');
+        bEdit.className = 'btn btn-secondary btn-sm';
+        bEdit.textContent = '✏️ Ver / Editar';
+        bEdit.onclick = () => openBriefingModal(b);
+
+        const bTxt = document.createElement('button');
+        bTxt.className = 'btn btn-secondary btn-sm';
+        bTxt.textContent = '⬇ .TXT';
+        bTxt.onclick = () => exportBriefingTxt(b);
 
         const bProp = document.createElement('button');
         bProp.className = 'btn btn-primary btn-sm';
-        bProp.textContent = 'Montar Orçamento →';
+        bProp.textContent = 'Orçar →';
         bProp.onclick = () => {
           currentId = null;
           currentCode = 'NOVO';
@@ -692,11 +704,18 @@
           fClientCompany.value = b.client_company || '';
           fClientWa.value = b.client_whatsapp || '';
           fClientEmail.value = b.client_email || '';
-          fProjectSummary.value = (b.answers?.business_goal || b.answers?.new_goals || b.answers?.brand_base || '').slice(0, 320);
+          fProjectSummary.value = (b.answers?.business_goal || b.answers?.new_goals || b.answers?.brand_base || b.brainstorm_summary || '').slice(0, 320);
           renderProposalAndContract();
           switchTab('quote');
         };
-        act.append(bView, bProp);
+
+        const bDel = document.createElement('button');
+        bDel.className = 'btn btn-danger btn-sm';
+        bDel.textContent = '🗑️';
+        bDel.title = 'Excluir briefing';
+        bDel.onclick = () => deleteBriefingById(b);
+
+        act.append(bCopy, bEdit, bTxt, bProp, bDel);
         bList.appendChild(card);
       });
     }
@@ -792,6 +811,230 @@
       cGrid.appendChild(card);
     });
   }
+
+  /* ==================== GESTÃO COMPLETA DE BRIEFINGS (PROMPT, EDIÇÃO, .TXT, EXCLUSÃO) ==================== */
+  const BRIEFING_LABELS = {
+    business_goal: 'Negócio & Objetivo Principal',
+    target_audience: 'Público-Alvo',
+    services_products: 'Serviços / Produtos Oferecidos',
+    differentials: 'Diferenciais da Marca',
+    visual_style: 'Estilo Visual & Cores Desejadas',
+    references: 'Sites / Referências de Inspiração',
+    brand_materials: 'Materiais Prontos (Logo, Fotos, Textos)',
+    pages_needed: 'Seções / Páginas Desejadas',
+    integrations: 'Integrações (WhatsApp, Formulários, Redes)',
+    domain_info: 'Domínio & Hospedagem',
+    deadline: 'Prazo Desejado',
+    brand_base: 'Resumo da Base / Identidade Atual',
+    current_url: 'URL do Site Atual',
+    pain_points: 'O que Não Agrada no Site Atual',
+    new_goals: 'Novos Objetivos do Redesign',
+    extra_notes: 'Observações Adicionais'
+  };
+
+  let modalAnswersEntries = [];
+
+  function labelForBriefingKey(key) {
+    return BRIEFING_LABELS[key] || String(key || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  function buildBriefingPromptText(b) {
+    const trackMap = { ideia: 'Só tenho a ideia', base: 'Já tenho uma base', redesign: 'Redesign / Restart' };
+    const answers = b.answers && typeof b.answers === 'object' ? b.answers : {};
+    const lines = [
+      '=== BASE DE BRIEFING PARA CRIAÇÃO DE SITE — VIBETECH|CMD ===',
+      `Cliente: ${b.client_name || 'Não informado'}`,
+      `Empresa / Projeto: ${b.client_company || 'Não informado'}`,
+      `WhatsApp: ${b.client_whatsapp || 'Não informado'}`,
+      `E-mail: ${b.client_email || 'Não informado'}`,
+      `Trilha: ${trackMap[b.track] || b.track || 'Padrão'}`,
+      `Status: ${b.status || 'novo'}`,
+      '',
+      '--- RESPOSTAS DETALHADAS DO CLIENTE ---'
+    ];
+
+    const entries = Object.entries(answers).filter(([, v]) => String(v ?? '').trim() !== '');
+    if (entries.length) {
+      entries.forEach(([k, v]) => {
+        lines.push(`• ${labelForBriefingKey(k)}: ${Array.isArray(v) ? v.join(', ') : String(v).trim()}`);
+      });
+    } else {
+      lines.push('(Nenhuma resposta individual cadastrada)');
+    }
+
+    if (b.brainstorm_summary && String(b.brainstorm_summary).trim()) {
+      lines.push('', '--- RESUMO / OBSERVAÇÕES DE BRAINSTORM ---', String(b.brainstorm_summary).trim());
+    }
+
+    lines.push(
+      '',
+      '--- INSTRUÇÃO BASE ---',
+      'Use todas as informações acima para estruturar a arquitetura, copy, identidade visual, seções e chamadas para ação (WhatsApp/contato) do site deste cliente no padrão VibeTech|CMD.'
+    );
+    return lines.join('\n');
+  }
+
+  async function copyBriefingForPrompt(b) {
+    const text = buildBriefingPromptText(b);
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Base completa do briefing copiada! Cole direto no seu prompt de criação.');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Base completa do briefing copiada!');
+    }
+  }
+
+  function exportBriefingTxt(b) {
+    const text = buildBriefingPromptText(b);
+    const slug = (b.client_company || b.client_name || 'cliente')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `briefing-${slug || 'vibetech'}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Arquivo .TXT do briefing exportado!');
+  }
+
+  async function deleteBriefingById(b) {
+    const label = b.client_company ? `${b.client_name} (${b.client_company})` : b.client_name;
+    if (!confirm(`Excluir permanentemente o briefing de "${label}"?`)) return;
+    try {
+      await api(`/api/briefings/${b.id}`, { method: 'DELETE' });
+      document.getElementById('briefing-modal')?.classList.add('is-hidden');
+      await refreshAllData();
+      showToast('Briefing excluído com sucesso.');
+    } catch (err) {
+      showToast(err.message || 'Erro ao excluir briefing.');
+    }
+  }
+
+  function renderModalAnswersList() {
+    const container = document.getElementById('bm-answers-list');
+    if (!container) return;
+    if (!modalAnswersEntries.length) {
+      container.innerHTML = '<p style="margin:0;color:#9eb0c8;font-size:.82rem;">Nenhuma resposta registrada. Clique em "+ Adicionar Ajuste / Campo" para incluir informações.</p>';
+      return;
+    }
+    container.innerHTML = modalAnswersEntries
+      .map(
+        (entry, idx) => `
+        <div class="bm-answer-row">
+          <div class="bm-answer-head">
+            <span class="bm-answer-key">${esc(labelForBriefingKey(entry.key))}</span>
+            <button type="button" class="btn btn-danger btn-sm" data-bm-del="${idx}" title="Remover campo">✕</button>
+          </div>
+          <textarea class="textarea" rows="2" data-bm-val="${idx}" style="min-height:54px;">${esc(entry.value)}</textarea>
+        </div>
+      `
+      )
+      .join('');
+
+    container.querySelectorAll('[data-bm-val]').forEach((el) => {
+      el.addEventListener('input', () => {
+        const i = Number(el.dataset.bmVal);
+        if (modalAnswersEntries[i]) modalAnswersEntries[i].value = el.value;
+      });
+    });
+    container.querySelectorAll('[data-bm-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.bmDel);
+        modalAnswersEntries.splice(i, 1);
+        renderModalAnswersList();
+      });
+    });
+  }
+
+  function readModalBriefingObject() {
+    const answers = {};
+    modalAnswersEntries.forEach((e) => {
+      if (e.key) answers[e.key] = String(e.value || '').trim();
+    });
+    return {
+      id: document.getElementById('bm-id').value,
+      client_name: document.getElementById('bm-name').value.trim(),
+      client_company: document.getElementById('bm-company').value.trim(),
+      client_whatsapp: document.getElementById('bm-whatsapp').value.trim(),
+      client_email: document.getElementById('bm-email').value.trim(),
+      track: document.getElementById('bm-track').value || 'ideia',
+      status: document.getElementById('bm-status').value || 'novo',
+      brainstorm_summary: document.getElementById('bm-summary').value.trim(),
+      answers
+    };
+  }
+
+  function openBriefingModal(b) {
+    const modal = document.getElementById('briefing-modal');
+    if (!modal || !b) return;
+    document.getElementById('bm-id').value = b.id || '';
+    document.getElementById('bm-name').value = b.client_name || '';
+    document.getElementById('bm-company').value = b.client_company || '';
+    document.getElementById('bm-whatsapp').value = b.client_whatsapp || '';
+    document.getElementById('bm-email').value = b.client_email || '';
+    document.getElementById('bm-track').value = b.track || 'ideia';
+    document.getElementById('bm-status').value = b.status || 'novo';
+    document.getElementById('bm-summary').value = b.brainstorm_summary || '';
+
+    const ans = b.answers && typeof b.answers === 'object' ? b.answers : {};
+    modalAnswersEntries = Object.entries(ans).map(([key, val]) => ({
+      key,
+      value: Array.isArray(val) ? val.join(', ') : String(val ?? '')
+    }));
+    renderModalAnswersList();
+    modal.classList.remove('is-hidden');
+  }
+
+  // Listeners do Modal de Briefing
+  document.getElementById('btn-bm-close')?.addEventListener('click', () => {
+    document.getElementById('briefing-modal')?.classList.add('is-hidden');
+  });
+  document.getElementById('briefing-modal')?.addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'briefing-modal') e.target.classList.add('is-hidden');
+  });
+  document.getElementById('btn-bm-add-field')?.addEventListener('click', () => {
+    const title = prompt('Nome do novo campo ou ajuste solicitado pelo cliente (ex.: "Alteração de Cores", "Nova Seção"):');
+    if (!title || !title.trim()) return;
+    modalAnswersEntries.push({ key: title.trim(), value: '' });
+    renderModalAnswersList();
+  });
+  document.getElementById('btn-bm-copy-prompt')?.addEventListener('click', () => {
+    copyBriefingForPrompt(readModalBriefingObject());
+  });
+  document.getElementById('btn-bm-export-txt')?.addEventListener('click', () => {
+    exportBriefingTxt(readModalBriefingObject());
+  });
+  document.getElementById('btn-bm-delete')?.addEventListener('click', () => {
+    const obj = readModalBriefingObject();
+    if (obj.id) deleteBriefingById(obj);
+  });
+  document.getElementById('briefing-edit-form')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const obj = readModalBriefingObject();
+    if (!obj.id) return;
+    try {
+      await api(`/api/briefings/${obj.id}`, {
+        method: 'PUT',
+        body: JSON.stringify(obj)
+      });
+      await refreshAllData();
+      document.getElementById('briefing-modal')?.classList.add('is-hidden');
+      showToast('Briefing atualizado e salvo com sucesso!');
+    } catch (err) {
+      showToast(err.message || 'Erro ao salvar alterações do briefing.');
+    }
+  });
 
   function fillClientFromCrm(clientId) {
     const c = allClients.find((x) => x.id === clientId);

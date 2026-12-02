@@ -799,11 +799,38 @@ async function handleApi(request, env, url) {
   if (briefingMatch) {
     const id = briefingMatch[1];
     if (method === 'PUT') {
+      const existing = await env.DB.prepare('SELECT * FROM briefings WHERE id = ?').bind(id).first();
+      if (!existing) return jsonResponse({ error: 'Briefing não encontrado.' }, 404);
       const body = await request.json().catch(() => ({}));
-      await env.DB.prepare('UPDATE briefings SET status = ? WHERE id = ?')
-        .bind(String(body.status || 'analisado'), id)
+      const answersJson =
+        body.answers !== undefined
+          ? JSON.stringify(body.answers && typeof body.answers === 'object' ? body.answers : {})
+          : existing.answers_json;
+
+      await env.DB.prepare(
+        `UPDATE briefings SET
+          client_name = ?, client_company = ?, client_whatsapp = ?, client_email = ?,
+          track = ?, status = ?, answers_json = ?, brainstorm_summary = ?
+        WHERE id = ?`
+      )
+        .bind(
+          String(body.client_name ?? existing.client_name).trim(),
+          String(body.client_company ?? existing.client_company).trim(),
+          String(body.client_whatsapp ?? existing.client_whatsapp).trim(),
+          String(body.client_email ?? existing.client_email).trim(),
+          String(body.track ?? existing.track).trim(),
+          String(body.status ?? existing.status ?? 'analisado').trim(),
+          answersJson,
+          String(body.brainstorm_summary ?? existing.brainstorm_summary).trim(),
+          id
+        )
         .run();
-      return jsonResponse({ ok: true });
+
+      const updated = await env.DB.prepare('SELECT * FROM briefings WHERE id = ?').bind(id).first();
+      return jsonResponse({
+        ok: true,
+        briefing: updated ? { ...updated, answers: safeJsonParse(updated.answers_json, {}) } : null
+      });
     }
     if (method === 'DELETE') {
       await env.DB.prepare('DELETE FROM briefings WHERE id = ?').bind(id).run();

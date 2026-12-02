@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/admin/admin.css?v=20261202f">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261202g">
 </head>
 <body>
   <!-- ==================== LOGIN MASTER ==================== -->
@@ -610,6 +610,61 @@
     </main>
   </div>
 
+  <!-- Modal Completo de Briefing (Ver, Editar, Copiar p/ Prompt, Exportar .TXT e Excluir) -->
+  <div class="modal-backdrop is-hidden no-print" id="briefing-modal" role="dialog" aria-modal="true" aria-labelledby="bm-title">
+    <div class="modal-box modal-box-lg">
+      <div class="bm-head">
+        <div>
+          <h3 id="bm-title" style="margin:0;">Detalhes &amp; Edição do Briefing</h3>
+          <small style="color:#9eb0c8;">Edite qualquer resposta, adicione ajustes do cliente ou copie a base pronta para o prompt do site.</small>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-bm-close">✕ Fechar</button>
+      </div>
+
+      <form id="briefing-edit-form" style="text-align:left;margin-top:14px;">
+        <input type="hidden" id="bm-id">
+        <div class="grid-2">
+          <div class="field"><label for="bm-name">Nome do Cliente</label><input class="input" id="bm-name" required></div>
+          <div class="field"><label for="bm-company">Empresa / Projeto</label><input class="input" id="bm-company"></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label for="bm-whatsapp">WhatsApp</label><input class="input" id="bm-whatsapp"></div>
+          <div class="field"><label for="bm-email">E-mail</label><input class="input" id="bm-email" type="email"></div>
+          <div class="field">
+            <label for="bm-status">Status do Briefing</label>
+            <select class="select" id="bm-status">
+              <option value="novo">Novo</option>
+              <option value="em_analise">Em Análise</option>
+              <option value="orcamento_enviado">Orçamento Enviado</option>
+              <option value="aprovado">Aprovado</option>
+            </select>
+          </div>
+        </div>
+        <input type="hidden" id="bm-track">
+
+        <div class="bullets-editor-box" style="margin-top:6px;">
+          <div class="bullets-head" style="margin-bottom:10px;">
+            <strong style="font-size:.82rem;color:#dce4ed;">Respostas do Cliente (100% Editáveis)</strong>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-bm-add-field">+ Adicionar Ajuste / Campo</button>
+          </div>
+          <div id="bm-answers-list" style="display:grid;gap:10px;"></div>
+        </div>
+
+        <div class="field">
+          <label for="bm-summary">Resumo Geral / Observações para Brainstorm e Prompt</label>
+          <textarea class="textarea" id="bm-summary" rows="4"></textarea>
+        </div>
+
+        <div class="bm-actions">
+          <button type="submit" class="btn btn-success">💾 Salvar Alterações</button>
+          <button type="button" class="btn btn-primary" id="btn-bm-copy-prompt">📋 Copiar Base p/ Prompt</button>
+          <button type="button" class="btn btn-secondary" id="btn-bm-export-txt">⬇ Exportar .TXT</button>
+          <button type="button" class="btn btn-danger" id="btn-bm-delete">🗑️ Excluir Briefing</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Pop-up dinâmico de Permissão de Microfone -->
   <div class="modal-backdrop is-hidden no-print" id="mic-permission-modal" role="dialog" aria-modal="true" aria-labelledby="mic-modal-title">
     <div class="modal-box">
@@ -624,8 +679,8 @@
   </div>
 
   <div class="toast" id="admin-toast" role="status" aria-live="polite"></div>
-  <script src="/admin/prd-data.js?v=20261202f" defer></script>
-  <script src="/admin/admin.js?v=20261202f" defer></script>
-  <script src="/admin/social-studio.js?v=20261202f" defer></script>
+  <script src="/admin/prd-data.js?v=20261202g" defer></script>
+  <script src="/admin/admin.js?v=20261202g" defer></script>
+  <script src="/admin/social-studio.js?v=20261202g" defer></script>
 </body>
 </html>

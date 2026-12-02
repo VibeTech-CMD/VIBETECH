@@ -1066,6 +1066,51 @@ button, input, textarea, select { font-family: inherit; }
 }
 .modal-actions .btn { width: 100%; }
 
+/* Modal amplo para Edição e Exportação de Briefings */
+.modal-box-lg {
+  width: min(780px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  text-align: left;
+}
+.bm-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(120, 170, 235, .18);
+}
+.bm-answer-row {
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(120, 170, 235, .16);
+  background: rgba(3, 7, 18, .55);
+}
+.bm-answer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bm-answer-key {
+  font-size: .76rem;
+  font-weight: 700;
+  color: #00d9f5;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.bm-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.bm-actions .btn { flex: 1 1 160px; }
+
 /* Garantia de zero estouro horizontal em todos os grids do /admin */
 .split-layout > *,
 .grid-2 > *,
