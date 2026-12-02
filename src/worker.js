@@ -939,6 +939,79 @@ async function handleApi(request, env, url) {
     return jsonResponse({ ok: true });
   }
 
+  /* ---------- Estúdio Social: Biblioteca & Radar Automático (a cada 2 dias) ---------- */
+  if (path === '/api/social-posts' && method === 'GET') {
+    const { results } = await env.DB.prepare(
+      'SELECT * FROM social_posts ORDER BY created_at DESC LIMIT 60'
+    ).all();
+    return jsonResponse({
+      posts: (results || []).map((p) => ({
+        ...p,
+        bullets: safeJsonParse(p.bullets_json, [])
+      }))
+    });
+  }
+
+  if (path === '/api/social-posts' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const title = String(body.title || '').trim();
+    if (!title) return jsonResponse({ error: 'Informe o título da publicação.' }, 400);
+
+    const bullets = Array.isArray(body.bullets)
+      ? body.bullets.map((b) => String(b || '').trim()).filter(Boolean).slice(0, 4)
+      : [];
+
+    await env.DB.prepare(
+      `INSERT INTO social_posts (
+        id, title, highlight, badge, subtitle, bullets_json, cta, caption,
+        template_key, format, theme, source_title, source_url, is_auto, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'novo', ?)`
+    )
+      .bind(
+        id,
+        title,
+        String(body.highlight || '').trim(),
+        String(body.badge || 'VIBETECH|CMD').trim(),
+        String(body.subtitle || '').trim(),
+        JSON.stringify(bullets),
+        String(body.cta || 'Fale direto com o desenvolvedor').trim(),
+        String(body.caption || '').trim(),
+        String(body.template_key || 'custom'),
+        String(body.format || 'square'),
+        String(body.theme || 'vibetech'),
+        String(body.source_title || '').trim(),
+        String(body.source_url || '').trim(),
+        now
+      )
+      .run();
+
+    const post = await env.DB.prepare('SELECT * FROM social_posts WHERE id = ?').bind(id).first();
+    return jsonResponse({ ok: true, post: { ...post, bullets: safeJsonParse(post.bullets_json, []) } }, 201);
+  }
+
+  if (path === '/api/social-posts/generate' && method === 'POST') {
+    const post = await generateAutoSocialDraft(env);
+    return jsonResponse({ ok: true, post }, 201);
+  }
+
+  const socialMatch = path.match(/^\/api\/social-posts\/([a-zA-Z0-9-]+)$/);
+  if (socialMatch && method === 'PATCH') {
+    const body = await request.json().catch(() => ({}));
+    const status = String(body.status || 'novo');
+    await env.DB.prepare('UPDATE social_posts SET status = ? WHERE id = ?')
+      .bind(status, socialMatch[1])
+      .run();
+    const post = await env.DB.prepare('SELECT * FROM social_posts WHERE id = ?').bind(socialMatch[1]).first();
+    return jsonResponse({ ok: true, post: post ? { ...post, bullets: safeJsonParse(post.bullets_json, []) } : null });
+  }
+
+  if (socialMatch && method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM social_posts WHERE id = ?').bind(socialMatch[1]).run();
+    return jsonResponse({ ok: true });
+  }
+
   /* ---------- Backup Completo da Base (JSON / CSV) ---------- */
   if (path === '/api/backup' && method === 'GET') {
     const [clients, briefings, proposals, projects, maintenance, profileRaw] = await Promise.all([
@@ -964,6 +1037,179 @@ async function handleApi(request, env, url) {
   return jsonResponse({ error: 'Rota não encontrada.' }, 404);
 }
 
+/* ==================== RADAR AUTOMÁTICO DE PAUTAS (CRON A CADA 2 DIAS) ==================== */
+function decodeXmlEntities(str) {
+  return String(str || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/<[^>]+>/g, '')
+    .trim();
+}
+
+const FALLBACK_SOCIAL_TOPICS = [
+  {
+    badge: 'RADAR DIGITAL · PRESENÇA NO GOOGLE',
+    title: 'Seu cliente pesquisa no Google',
+    highlight: 'antes de fechar negócio.',
+    subtitle: 'Depender apenas de redes sociais limita seu alcance. Um site oficial coloca sua marca na frente de quem já está procurando o seu serviço.',
+    bullets: [
+      'Apareça nas buscas locais e nacionais 24h por dia',
+      'Transmita credibilidade imediata com domínio próprio',
+      'Converta visitantes em conversas direto no WhatsApp'
+    ],
+    cta: 'Solicite seu orçamento sob medida',
+    caption: 'Você sabia que a maioria dos clientes pesquisa uma empresa no Google antes de mandar mensagem? 🔎\n\nSe a sua marca ainda não tem um site profissional, você pode estar perdendo clientes todos os dias para a concorrência.\n\nNa VibeTech|CMD criamos sites modernos, rápidos no celular e focados em gerar contatos reais no seu WhatsApp.\n\n👉 Acesse vibetechcmd.com.br ou clique no link da bio e fale direto com o desenvolvedor!\n\n#VibeTechCMD #CriacaoDeSites #PresencaDigital #WebDesign #MarketingDigital #Empreendedorismo'
+  },
+  {
+    badge: 'RADAR DIGITAL · EXPERIÊNCIA MOBILE',
+    title: 'Mais de 80% dos acessos',
+    highlight: 'acontecem pelo celular.',
+    subtitle: 'Um site lento ou desconfigurado na tela do smartphone faz o cliente fechar a aba em menos de 3 segundos.',
+    bullets: [
+      'Layout 100% responsivo pensado primeiro para o celular',
+      'Carregamento ultrarrápido sem travamentos',
+      'Botões de ação claros para facilitar o pedido de orçamento'
+    ],
+    cta: 'Modernize a presença da sua marca',
+    caption: 'Abra o site da sua empresa no celular agora: ele carrega rápido e é fácil de navegar? 📱⚡\n\nHoje, mais de 80% dos seus potenciais clientes chegam pelo smartphone. Se a experiência for confusa, eles fecham a página e vão para o próximo resultado.\n\nNa VibeTech|CMD desenvolvemos sites e aplicativos leves, bonitos e feitos para converter no celular e no computador.\n\n🚀 Quer profissionalizar sua marca? Acesse vibetechcmd.com.br ou chama no direct!\n\n#VibeTechCMD #SiteResponsivo #UXDesign #SitesProfissionais #NegociosDigitais #Tecnologia'
+  },
+  {
+    badge: 'RADAR DIGITAL · CONVERSÃO',
+    title: 'Landing Page profissional:',
+    highlight: 'menos cliques, mais clientes.',
+    subtitle: 'Quando você anuncia no Instagram ou no Google, enviar o público para uma página estratégica multiplica seus pedidos de orçamento.',
+    bullets: [
+      'Estrutura visual desenhada para apresentar valor rápido',
+      'Prova social, diferenciais e dúvidas frequentes no lugar certo',
+      'Integração direta com WhatsApp e formulários inteligentes'
+    ],
+    cta: 'Crie sua página de alta conversão',
+    caption: 'Fazer anúncios sem ter uma página preparada para receber o cliente é jogar verba fora. 🎯\n\nUma Landing Page sob medida apresenta seu serviço com clareza, quebra objeções e leva o visitante direto para o seu WhatsApp.\n\nA VibeTech|CMD cria páginas de alta conversão com visual marcante e atendimento direto com o desenvolvedor.\n\n💬 Peça seu orçamento em vibetechcmd.com.br!\n\n#VibeTechCMD #LandingPage #TrafegoPago #VendasOnline #WebDesignBrasil #Sites'
+  },
+  {
+    badge: 'RADAR DIGITAL · AUTORIDADE',
+    title: 'Instagram atrai atenção.',
+    highlight: 'Site profissional fecha vendas.',
+    subtitle: 'Redes sociais são terreno alugado. Seu site é a sede oficial da sua empresa na internet — organizada, segura e 100% sua.',
+    bullets: [
+      'Apresente portfólio, serviços e diferenciais sem distrações',
+      'Integração perfeita entre o link da bio e seu WhatsApp',
+      'Design exclusivo alinhado à identidade da sua marca'
+    ],
+    cta: 'Construa sua sede digital hoje',
+    caption: 'O Instagram é ótimo para atrair olhares, mas é o seu site oficial que consolida autoridade e profissionalismo. 🌐✨\n\nEnquanto o feed passa rápido, o seu site trabalha 24 horas por dia apresentando seus serviços com clareza.\n\nVamos tirar o site da sua empresa do papel? Acesse vibetechcmd.com.br e fale direto com o desenvolvedor!\n\n#VibeTechCMD #AutoridadeDigital #SiteInstitucional #Empreendedores #WebDesign #Macae'
+  },
+  {
+    badge: 'RADAR DIGITAL · SISTEMAS & APPS',
+    title: 'Processos manuais consomem',
+    highlight: 'tempo e lucro todo dia.',
+    subtitle: 'Planilhas soltas e retrabalho podem ser substituídos por sistemas web e aplicativos sob medida feitos para a rotina do seu negócio.',
+    bullets: [
+      'Automação de orçamentos, cadastros e agendamentos',
+      'Acesso seguro pelo computador ou celular',
+      'Tecnologia sob medida sem mensalidades abusivas'
+    ],
+    cta: 'Automatize sua operação com a VibeTech',
+    caption: 'Quanto tempo você perde toda semana repetindo tarefas manuais que poderiam ser automáticas? ⚙️💡\n\nNa VibeTech|CMD desenvolvemos sistemas web e aplicativos sob medida para simplificar a gestão do seu negócio.\n\nConte sua ideia no link da bio ou em vibetechcmd.com.br e descubra como a tecnologia pode trabalhar por você!\n\n#VibeTechCMD #SistemasWeb #Aplicativos #Automacao #Inovacao #GestaoEmpresarial'
+  }
+];
+
+async function generateAutoSocialDraft(env) {
+  const existing = await env.DB.prepare(
+    'SELECT source_title, title FROM social_posts ORDER BY created_at DESC LIMIT 30'
+  ).all();
+  const usedTitles = new Set(
+    (existing.results || []).flatMap((r) => [
+      String(r.source_title || '').toLowerCase(),
+      String(r.title || '').toLowerCase()
+    ])
+  );
+
+  let pickedNews = null;
+  try {
+    const rssUrl =
+      'https://news.google.com/rss/search?q=cria%C3%A7%C3%A3o+de+sites+OR+presen%C3%A7a+digital+OR+web+design+OR+sites+empresas&hl=pt-BR&gl=BR&ceid=BR:pt-419';
+    const res = await fetch(rssUrl, {
+      headers: { 'User-Agent': 'VibeTechCMD-Radar/1.0' }
+    });
+    if (res.ok) {
+      const xml = await res.text();
+      const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
+      let match;
+      while ((match = itemRegex.exec(xml)) !== null) {
+        const block = match[1];
+        const rawTitle = (block.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '';
+        const rawLink = (block.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '';
+        const cleanTitle = decodeXmlEntities(rawTitle).replace(/\s+-\s+[^-]+$/, '').trim();
+        const cleanLink = decodeXmlEntities(rawLink).trim();
+        if (cleanTitle.length >= 18 && !usedTitles.has(cleanTitle.toLowerCase())) {
+          pickedNews = { title: cleanTitle, url: cleanLink };
+          break;
+        }
+      }
+    }
+  } catch {
+    // Usa banco curado de tendências se o feed externo estiver indisponível
+  }
+
+  let draft;
+  if (pickedNews) {
+    const shortTopic =
+      pickedNews.title.length > 68 ? `${pickedNews.title.slice(0, 65).trim()}...` : pickedNews.title;
+    draft = {
+      badge: 'RADAR DIGITAL · TENDÊNCIA DA SEMANA',
+      title: 'O mercado digital avança:',
+      highlight: 'sua marca está pronta?',
+      subtitle: `Em alta na web: "${shortTopic}". Ter um site rápido, moderno e bem estruturado transforma atenção em clientes reais.`,
+      bullets: [
+        'Presença profissional que acompanha as tendências do mercado',
+        'Design exclusivo pensado para celular, Google e conversão',
+        'Desenvolvimento sob medida com atendimento direto'
+      ],
+      cta: 'Coloque sua empresa na frente',
+      caption: `📈 Tendência em alta no mercado digital:\n"${pickedNews.title}"\n\nO comportamento dos clientes muda rápido — e empresas com sites modernos, leves e profissionais saem na frente na hora de gerar confiança e fechar novos negócios.\n\nNa VibeTech|CMD criamos sites institucionais, landing pages e sistemas web sob medida para a sua marca crescer com autoridade.\n\n👉 Acesse vibetechcmd.com.br ou clique no link da bio para falar direto com o desenvolvedor!\n\n#VibeTechCMD #TendenciasDigitais #CriacaoDeSites #WebDesign #PresencaDigital #NegociosOnline`,
+      source_title: pickedNews.title,
+      source_url: pickedNews.url
+    };
+  } else {
+    const freshFallback =
+      FALLBACK_SOCIAL_TOPICS.find((t) => !usedTitles.has(t.title.toLowerCase())) ||
+      FALLBACK_SOCIAL_TOPICS[Math.floor(Date.now() / 86400000) % FALLBACK_SOCIAL_TOPICS.length];
+    draft = { ...freshFallback, source_title: 'Curadoria VibeTech|CMD', source_url: '' };
+  }
+
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO social_posts (
+      id, title, highlight, badge, subtitle, bullets_json, cta, caption,
+      template_key, format, theme, source_title, source_url, is_auto, status, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'tendencia', 'square', 'vibetech', ?, ?, 1, 'novo', ?)`
+  )
+    .bind(
+      id,
+      draft.title,
+      draft.highlight,
+      draft.badge,
+      draft.subtitle,
+      JSON.stringify(draft.bullets),
+      draft.cta,
+      draft.caption,
+      draft.source_title || '',
+      draft.source_url || '',
+      now
+    )
+    .run();
+
+  const saved = await env.DB.prepare('SELECT * FROM social_posts WHERE id = ?').bind(id).first();
+  return { ...saved, bullets: safeJsonParse(saved.bullets_json, []) };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -981,5 +1227,9 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(generateAutoSocialDraft(env));
   }
 };

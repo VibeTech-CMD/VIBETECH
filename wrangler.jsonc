@@ -18,5 +18,8 @@
       "name": "NOTIFY_EMAIL",
       "destination_address": "cleisson.md@gmail.com"
     }
-  ]
+  ],
+  "triggers": {
+    "crons": ["0 12 */2 * *"]
+  }
 }

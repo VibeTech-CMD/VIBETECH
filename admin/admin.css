@@ -747,6 +747,130 @@ button, input, textarea, select { font-family: inherit; }
 .st-aceito { background: rgba(0, 214, 160, .18); color: #6ee7b7; }
 .st-recusado { background: rgba(239, 68, 68, .18); color: #fca5a5; }
 
+/* ---------- Estúdio Social & Radar de Pautas ---------- */
+.preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.preset-pill {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(120, 170, 235, .26);
+  background: rgba(7, 20, 38, .82);
+  color: #b7c7dc;
+  font-size: .82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .2s ease;
+}
+.preset-pill:hover {
+  border-color: rgba(0, 217, 245, .55);
+  color: #f8fafc;
+}
+.preset-pill.active {
+  background: linear-gradient(100deg, rgba(8, 123, 255, .32), rgba(0, 217, 245, .22));
+  border-color: #00d9f5;
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(0, 217, 245, .22);
+}
+
+.social-canvas-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(120, 170, 235, .20);
+  background: rgba(3, 7, 18, .75);
+}
+#social-canvas {
+  width: 100%;
+  max-width: 540px;
+  max-height: 760px;
+  height: auto;
+  border-radius: 14px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .55), 0 0 0 1px rgba(0, 217, 245, .22);
+  display: block;
+}
+
+.radar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+.radar-card {
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(120, 170, 235, .20);
+  background: rgba(5, 14, 29, .84);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.radar-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.badge-mini {
+  font-size: .72rem;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+.badge-mini.auto {
+  background: rgba(8, 123, 255, .20);
+  color: #7dd3fc;
+  border: 1px solid rgba(0, 217, 245, .32);
+}
+.badge-mini.manual {
+  background: rgba(0, 214, 160, .14);
+  color: #6ee7b7;
+  border: 1px solid rgba(0, 214, 160, .30);
+}
+.radar-card h4 {
+  margin: 0;
+  font-size: .98rem;
+  line-height: 1.35;
+  color: #f8fafc;
+}
+.radar-card p {
+  margin: 0;
+  font-size: .84rem;
+  line-height: 1.5;
+  color: #9eb0c8;
+}
+.radar-source {
+  font-size: .75rem;
+  color: #7b90ab;
+  word-break: break-word;
+}
+.radar-source a {
+  color: #38bdf8;
+  text-decoration: underline;
+}
+.radar-card-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid rgba(120, 170, 235, .12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.radar-card-foot small {
+  color: #7b90ab;
+  font-size: .75rem;
+}
+.muted-empty {
+  margin: 0;
+  color: #8fa5c2;
+  font-size: .88rem;
+}
+
 /* Responsividade fina das abas do Painel Master no celular */
 @media (max-width: 680px) {
   .master-bar { padding: 10px 12px; gap: 10px; }
@@ -754,4 +878,5 @@ button, input, textarea, select { font-family: inherit; }
   .bar-actions { width: 100%; justify-content: space-between; }
   .doc-contract-header { flex-direction: column; padding: 20px; }
   .doc-contract-ref { text-align: left; }
+  .social-canvas-wrap { padding: 10px; }
 }

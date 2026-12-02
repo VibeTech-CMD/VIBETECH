@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/admin/admin.css?v=20261127b">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261201">
 </head>
 <body>
   <!-- ==================== LOGIN MASTER ==================== -->
@@ -67,6 +67,7 @@
         <button type="button" class="tab-btn" data-tab="maintenance">Manutenção</button>
         <button type="button" class="tab-btn" data-tab="quote">Orçamentos</button>
         <button type="button" class="tab-btn" data-tab="contract">Contratos</button>
+        <button type="button" class="tab-btn" data-tab="social">Estúdio Social</button>
         <button type="button" class="tab-btn" data-tab="profile">Dados &amp; Backup</button>
       </nav>
 
@@ -384,6 +385,97 @@
         </div>
       </section>
 
+      <!-- ==================== ESTÚDIO SOCIAL & RADAR AUTOMÁTICO (A CADA 2 DIAS) ==================== -->
+      <section id="tab-social" class="tab-view is-hidden no-print">
+        <div class="panel" style="margin-bottom:18px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+              <h2 style="margin:0 0 4px;">🎨 Estúdio Social VibeTech|CMD — Posts &amp; Propagandas</h2>
+              <p style="margin:0;color:#9eb0c8;font-size:.86rem;">Crie artes prontas em alta resolução (1080p) no padrão visual da VibeTech para Instagram e Status do WhatsApp — sem precisar do Canva.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-soc-generate">🔄 Analisar Tendências e Gerar Pauta Agora</button>
+          </div>
+          <div class="preset-bar" style="margin-top:14px;">
+            <button type="button" class="preset-pill active" data-preset="quem_somos">01 · Quem Somos</button>
+            <button type="button" class="preset-pill" data-preset="o_que_fazemos">02 · O Que Fazemos</button>
+            <button type="button" class="preset-pill" data-preset="por_que_escolher">03 · Por Que Nos Escolher</button>
+            <button type="button" class="preset-pill" data-preset="orcamento_cta">04 · Chamada Orçamento</button>
+            <button type="button" class="preset-pill" data-preset="case_destaque">05 · Destaque de Projeto</button>
+          </div>
+        </div>
+
+        <div class="split-layout">
+          <div class="panel">
+            <h2 style="margin-bottom:14px;">Personalizar Arte &amp; Legenda</h2>
+            <div class="grid-2">
+              <div class="field">
+                <label for="soc-format">Formato da Imagem</label>
+                <select class="select" id="soc-format">
+                  <option value="square">Instagram Feed Quadrado (1080×1080)</option>
+                  <option value="portrait">Instagram Feed Retrato 4:5 (1080×1350)</option>
+                  <option value="story">Stories / Status WhatsApp (1080×1920)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="soc-theme">Tema Visual VibeTech</label>
+                <select class="select" id="soc-theme">
+                  <option value="vibetech">VibeTech Oficial (Azul &amp; Ciano)</option>
+                  <option value="emerald">Esmeralda Conversão (Ciano &amp; Teal)</option>
+                  <option value="deepspace">Deep Space (Azul &amp; Índigo)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field"><label for="soc-badge">Selo Superior (Badge)</label><input class="input" id="soc-badge"></div>
+              <div class="field"><label for="soc-handle">Seu @ do Instagram</label><input class="input" id="soc-handle" value="@vibetechcmd" placeholder="@vibetechcmd"></div>
+            </div>
+
+            <div class="field"><label for="soc-title">Título Principal (Branco)</label><input class="input" id="soc-title"></div>
+            <div class="field"><label for="soc-highlight">Linha de Destaque (Gradiente Ciano/Teal)</label><input class="input" id="soc-highlight"></div>
+            <div class="field"><label for="soc-subtitle">Texto de Apoio</label><textarea class="textarea" id="soc-subtitle" rows="2"></textarea></div>
+
+            <div class="field"><label for="soc-b1">Tópico 1 (Card)</label><input class="input" id="soc-b1"></div>
+            <div class="field"><label for="soc-b2">Tópico 2 (Card)</label><input class="input" id="soc-b2"></div>
+            <div class="field"><label for="soc-b3">Tópico 3 (Card)</label><input class="input" id="soc-b3"></div>
+
+            <div class="field"><label for="soc-cta">Texto do Botão (CTA na Arte)</label><input class="input" id="soc-cta"></div>
+
+            <div class="field">
+              <label for="soc-caption">Legenda Pronta + Hashtags (para copiar e colar)</label>
+              <textarea class="textarea" id="soc-caption" rows="5"></textarea>
+            </div>
+
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+              <button type="button" class="btn btn-success" id="btn-soc-download">⬇ Baixar Imagem PNG (1080p)</button>
+              <button type="button" class="btn btn-primary" id="btn-soc-copy-caption">📋 Copiar Legenda</button>
+              <button type="button" class="btn btn-secondary" id="btn-soc-save">💾 Salvar na Biblioteca</button>
+            </div>
+          </div>
+
+          <div class="preview-column">
+            <div class="preview-toolbar">
+              <span style="font-size:.82rem;color:#9eb0c8;">Prévia em Tempo Real · Alta Resolução (1080px)</span>
+              <span class="code-tag">Padrão VibeTech|CMD</span>
+            </div>
+            <div class="social-canvas-wrap">
+              <canvas id="social-canvas" width="1080" height="1080"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-top:20px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+            <div>
+              <h2 style="margin:0 0 4px;">🤖 Radar de Pautas Automáticas (Ciclo a cada 2 dias)</h2>
+              <p style="margin:0;color:#9eb0c8;font-size:.84rem;">A cada 2 dias às 09h, o sistema analisa tendências digitais na web e prepara uma sugestão interna aqui para você aprovar, gerar o PNG e postar quando quiser.</p>
+            </div>
+            <span class="code-tag">Cron ativo · 100% interno</span>
+          </div>
+          <div class="radar-grid" id="social-radar-grid"></div>
+        </div>
+      </section>
+
       <!-- ==================== DADOS VIBETECH & CENTRAL DE BACKUP ==================== -->
       <section id="tab-profile" class="tab-view is-hidden no-print">
         <div class="split-layout">
@@ -427,7 +519,8 @@
   </div>
 
   <div class="toast" id="admin-toast" role="status" aria-live="polite"></div>
-  <script src="/admin/prd-data.js?v=20261127b" defer></script>
-  <script src="/admin/admin.js?v=20261127b" defer></script>
+  <script src="/admin/prd-data.js?v=20261201" defer></script>
+  <script src="/admin/admin.js?v=20261201" defer></script>
+  <script src="/admin/social-studio.js?v=20261201" defer></script>
 </body>
 </html>
