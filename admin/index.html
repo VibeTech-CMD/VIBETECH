@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/admin/admin.css?v=20261201b">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261202">
 </head>
 <body>
   <!-- ==================== LOGIN MASTER ==================== -->
@@ -399,8 +399,9 @@
             <button type="button" class="preset-pill active" data-preset="quem_somos">01 · Quem Somos</button>
             <button type="button" class="preset-pill" data-preset="o_que_fazemos">02 · O Que Fazemos</button>
             <button type="button" class="preset-pill" data-preset="por_que_escolher">03 · Por Que Nos Escolher</button>
-            <button type="button" class="preset-pill" data-preset="orcamento_cta">04 · Chamada Orçamento</button>
-            <button type="button" class="preset-pill" data-preset="case_destaque">05 · Destaque de Projeto</button>
+            <button type="button" class="preset-pill" data-preset="comunicado_aviso">04 · Aviso / Mini Texto</button>
+            <button type="button" class="preset-pill" data-preset="ferramentas_ideias">05 · Ferramentas &amp; Ideias</button>
+            <button type="button" class="preset-pill" data-preset="vitrine_site">06 · Vitrine de Site (Print)</button>
           </div>
         </div>
 
@@ -409,7 +410,7 @@
           <div class="voice-head">
             <div>
               <h2 style="margin:0 0 4px;">🎙️ Assistente Criativo por Áudio (IA)</h2>
-              <p style="margin:0;color:#9eb0c8;font-size:.84rem;">Fale naturalmente o que você quer publicar (ex.: <em>"Cria um post pro feed falando de sites rápidos para clínicas em Macaé"</em> ou <em>"Adapta para Status do WhatsApp no tema esmeralda"</em>) e o assistente monta a arte e a legenda automaticamente.</p>
+              <p style="margin:0;color:#9eb0c8;font-size:.84rem;">Fale naturalmente o que você quer publicar (ex.: <em>"Faz um aviso rápido sem tópicos sobre agenda aberta"</em>, <em>"Mostra 4 ferramentas de um site moderno"</em> ou <em>"Cria uma vitrine de site para Stories"</em>) e o assistente escolhe o estilo e monta tudo.</p>
             </div>
           </div>
           <div class="voice-controls">
@@ -419,13 +420,13 @@
               <button type="button" class="btn btn-primary" id="btn-soc-voice-apply">✨ Interpretar e Montar Arte</button>
             </div>
           </div>
-          <div class="voice-status" id="soc-voice-status">Pronto para ouvir. Funciona no celular, tablet e computador.</div>
+          <div class="voice-status" id="soc-voice-status">Pronto para ouvir. Ao clicar no microfone, a permissão será solicitada diretamente.</div>
         </div>
 
         <div class="split-layout">
           <div class="panel">
             <h2 style="margin-bottom:14px;">Personalizar Arte &amp; Legenda</h2>
-            <div class="grid-2">
+            <div class="grid-3">
               <div class="field">
                 <label for="soc-format">Rede Social / Formato</label>
                 <select class="select" id="soc-format">
@@ -436,7 +437,16 @@
                 </select>
               </div>
               <div class="field">
-                <label for="soc-theme">Tema Visual VibeTech</label>
+                <label for="soc-layout">Estilo Visual da Arte</label>
+                <select class="select" id="soc-layout">
+                  <option value="padrao">Padrão · Cards com Tópicos</option>
+                  <option value="comunicado">Comunicado · Mini Texto / Aviso</option>
+                  <option value="vitrine_site">Vitrine de Site · Print + Marca d'Água</option>
+                  <option value="ferramentas">Grade 2×2 · Ferramentas &amp; Ideias</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="soc-theme">Tema de Cores</label>
                 <select class="select" id="soc-theme">
                   <option value="vibetech">VibeTech Oficial (Azul &amp; Ciano)</option>
                   <option value="emerald">Esmeralda Conversão (Ciano &amp; Teal)</option>
@@ -446,6 +456,31 @@
             </div>
             <p class="format-hint-bar" id="soc-format-hint">Sem botão clicável na arte · Site e WhatsApp limpos no rodapé · Detalhes e CTA na legenda</p>
 
+            <!-- Bloco de Imagem / Print de Site + Marca d'água -->
+            <div class="upload-box" id="soc-bg-panel">
+              <div class="upload-box-head">
+                <strong>🖼️ Print de Site / Imagem de Fundo (Opcional)</strong>
+                <button type="button" class="btn btn-secondary btn-sm is-hidden" id="btn-soc-clear-img">Remover imagem</button>
+              </div>
+              <div class="grid-2" style="margin-top:10px;">
+                <div class="field" style="margin-bottom:0;">
+                  <label for="soc-bg-file">Enviar print do site ou fundo (PNG/JPG)</label>
+                  <input type="file" class="input" id="soc-bg-file" accept="image/*" style="padding:7px 10px;">
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="soc-bg-mode">Como exibir a imagem</label>
+                  <select class="select" id="soc-bg-mode">
+                    <option value="mockup">Dentro de Mockup de Navegador (Vitrine)</option>
+                    <option value="backdrop">Como Fundo Estilizado da Arte</option>
+                  </select>
+                </div>
+              </div>
+              <label class="wm-check">
+                <input type="checkbox" id="soc-watermark" checked>
+                <span>Aplicar <strong>Marca d'Água oficial VibeTech|CMD</strong> sobre o print (proteção visual)</span>
+              </label>
+            </div>
+
             <div class="grid-2">
               <div class="field"><label for="soc-badge">Selo Superior (Badge)</label><input class="input" id="soc-badge"></div>
               <div class="field"><label for="soc-handle">Seu @ do Instagram</label><input class="input" id="soc-handle" value="@vibetechcmd" placeholder="@vibetechcmd"></div>
@@ -453,11 +488,14 @@
 
             <div class="field"><label for="soc-title">Título Principal (Branco)</label><input class="input" id="soc-title"></div>
             <div class="field"><label for="soc-highlight">Linha de Destaque (Gradiente Ciano/Teal)</label><input class="input" id="soc-highlight"></div>
-            <div class="field"><label for="soc-subtitle">Texto de Apoio</label><textarea class="textarea" id="soc-subtitle" rows="2"></textarea></div>
+            <div class="field"><label for="soc-subtitle">Texto Principal / Aviso / Apoio</label><textarea class="textarea" id="soc-subtitle" rows="3"></textarea></div>
 
-            <div class="field"><label for="soc-b1">Tópico 1 (Card)</label><input class="input" id="soc-b1"></div>
-            <div class="field"><label for="soc-b2">Tópico 2 (Card)</label><input class="input" id="soc-b2"></div>
-            <div class="field"><label for="soc-b3">Tópico 3 (Card)</label><input class="input" id="soc-b3"></div>
+            <div id="soc-bullets-wrap">
+              <div class="field"><label for="soc-b1">Tópico / Ferramenta 1</label><input class="input" id="soc-b1"></div>
+              <div class="field"><label for="soc-b2">Tópico / Ferramenta 2</label><input class="input" id="soc-b2"></div>
+              <div class="field"><label for="soc-b3">Tópico / Ferramenta 3</label><input class="input" id="soc-b3"></div>
+              <div class="field is-hidden" id="soc-b4-wrap"><label for="soc-b4">Ferramenta / Ideia 4 (Grade 2×2)</label><input class="input" id="soc-b4" placeholder="Ex.: Integração direta com WhatsApp"></div>
+            </div>
 
             <div class="field">
               <label for="soc-caption">Descrição / Legenda Completa + Link na Bio &amp; Hashtags</label>
@@ -485,10 +523,10 @@
         <div class="panel" style="margin-top:20px;">
           <div class="social-header-row" style="margin-bottom:14px;">
             <div>
-              <h2 style="margin:0 0 4px;">🤖 Radar de Pautas Automáticas (Ciclo a cada 2 dias)</h2>
-              <p style="margin:0;color:#9eb0c8;font-size:.84rem;">A cada 2 dias às 09h, o sistema analisa tendências digitais na web e prepara uma sugestão interna aqui para você aprovar, gerar o PNG e postar quando quiser.</p>
+              <h2 style="margin:0 0 4px;">🤖 Radar Diário de Notícias &amp; Pautas (Todo dia às 09h)</h2>
+              <p style="margin:0;color:#9eb0c8;font-size:.84rem;">Todos os dias às 09h (horário de Brasília), o sistema analisa novidades da área de sites, tecnologia e presença digital e salva uma sugestão interna aqui para você aprovar e publicar quando quiser.</p>
             </div>
-            <span class="code-tag">Cron ativo · 100% interno</span>
+            <span class="code-tag">Cron Diário · 100% interno</span>
           </div>
           <div class="radar-grid" id="social-radar-grid"></div>
         </div>
@@ -536,9 +574,22 @@
     </main>
   </div>
 
+  <!-- Pop-up dinâmico de Permissão de Microfone -->
+  <div class="modal-backdrop is-hidden no-print" id="mic-permission-modal" role="dialog" aria-modal="true" aria-labelledby="mic-modal-title">
+    <div class="modal-box">
+      <div class="modal-icon">🎙️</div>
+      <h3 id="mic-modal-title">Autorizar acesso ao Microfone</h3>
+      <p id="mic-modal-desc">Para falar sua ideia de publicação e o Assistente de IA montar a arte automaticamente, precisamos da sua autorização para usar o microfone deste aparelho.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" id="btn-mic-modal-allow">🎙️ Autorizar Microfone Agora</button>
+        <button type="button" class="btn btn-secondary" id="btn-mic-modal-cancel">Usar apenas por texto</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="admin-toast" role="status" aria-live="polite"></div>
-  <script src="/admin/prd-data.js?v=20261201b" defer></script>
-  <script src="/admin/admin.js?v=20261201b" defer></script>
-  <script src="/admin/social-studio.js?v=20261201b" defer></script>
+  <script src="/admin/prd-data.js?v=20261202" defer></script>
+  <script src="/admin/admin.js?v=20261202" defer></script>
+  <script src="/admin/social-studio.js?v=20261202" defer></script>
 </body>
 </html>

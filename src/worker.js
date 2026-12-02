@@ -966,8 +966,8 @@ async function handleApi(request, env, url) {
     await env.DB.prepare(
       `INSERT INTO social_posts (
         id, title, highlight, badge, subtitle, bullets_json, cta, caption,
-        template_key, format, theme, source_title, source_url, is_auto, status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'novo', ?)`
+        template_key, format, theme, layout_style, source_title, source_url, is_auto, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'novo', ?)`
     )
       .bind(
         id,
@@ -976,11 +976,12 @@ async function handleApi(request, env, url) {
         String(body.badge || 'VIBETECH|CMD').trim(),
         String(body.subtitle || '').trim(),
         JSON.stringify(bullets),
-        String(body.cta || 'Fale direto com o desenvolvedor').trim(),
+        String(body.cta || '').trim(),
         String(body.caption || '').trim(),
         String(body.template_key || 'custom'),
         String(body.format || 'square'),
         String(body.theme || 'vibetech'),
+        String(body.layout_style || 'padrao'),
         String(body.source_title || '').trim(),
         String(body.source_url || '').trim(),
         now
@@ -1067,10 +1068,20 @@ function detectThemeFromSpeech(text, fallbackTheme) {
   return fallbackTheme || 'vibetech';
 }
 
+function detectLayoutFromSpeech(text, fallbackLayout) {
+  const lower = String(text || '').toLowerCase();
+  if (/print|fundo do site|marca d.?[áa]gua|vitrine|mockup|site que eu criei|site criado/.test(lower)) return 'vitrine_site';
+  if (/ferramenta|ferramentas|recurso|recursos|ideias|funcionalidade|stack|grade/.test(lower)) return 'ferramentas';
+  if (/aviso|comunicado|an[úu]ncio|mini texto|textinho|sem t[óo]pico|reflex[ãa]o|recado/.test(lower)) return 'comunicado';
+  if (/t[óo]pico|padr[ãa]o|lista|quem somos/.test(lower)) return 'padrao';
+  return fallbackLayout || 'padrao';
+}
+
 function buildFallbackVoiceDraft(transcript, current) {
   const clean = String(transcript || '').trim();
   const format = detectFormatFromSpeech(clean, current.format || 'square');
   const theme = detectThemeFromSpeech(clean, current.theme || 'vibetech');
+  const layout_style = detectLayoutFromSpeech(clean, current.layout_style || 'padrao');
   const words = clean.split(/\s+/);
   const shortTitle = words.slice(0, 6).join(' ');
   const rest = words.slice(6).join(' ');
@@ -1078,21 +1089,30 @@ function buildFallbackVoiceDraft(transcript, current) {
   const highlight = rest ? (rest.length > 36 ? `${rest.slice(0, 34).trim()}…` : rest) : 'com padrão VibeTech|CMD.';
   const subtitle =
     clean.length > 24
-      ? `${clean.charAt(0).toUpperCase()}${clean.slice(1).slice(0, 145)}${clean.length > 146 ? '…' : ''}`
+      ? `${clean.charAt(0).toUpperCase()}${clean.slice(1).slice(0, 180)}${clean.length > 181 ? '…' : ''}`
       : current.subtitle ||
         'Projetos exclusivos, rápidos no celular e pensados para gerar contatos reais para o seu negócio.';
 
   return {
     format,
     theme,
-    badge: 'VIBETECH|CMD · SOB MEDIDA',
+    layout_style,
+    badge:
+      layout_style === 'comunicado'
+        ? 'AVISO · VIBETECH|CMD'
+        : layout_style === 'ferramentas'
+        ? 'FERRAMENTAS & IDEIAS'
+        : layout_style === 'vitrine_site'
+        ? 'VITRINE OFICIAL · PROJETO'
+        : 'VIBETECH|CMD · SOB MEDIDA',
     title: title.charAt(0).toUpperCase() + title.slice(1),
     highlight,
     subtitle,
     bullets: [
       'Design exclusivo alinhado à identidade da sua marca',
       '100% responsivo no celular, tablet e computador',
-      'Atendimento direto com o desenvolvedor pelo WhatsApp'
+      'Atendimento direto com o desenvolvedor pelo WhatsApp',
+      'Alta velocidade e estrutura pronta para o Google'
     ],
     caption: `${clean.charAt(0).toUpperCase()}${clean.slice(1)}\n\nNa VibeTech|CMD desenvolvemos sites modernos, landing pages e sistemas web sob medida para profissionalizar sua presença digital e atrair novos clientes.\n\n👉 Saiba mais em vibetechcmd.com.br, clique no link da bio ou fale direto com o desenvolvedor pelo WhatsApp (22) 99916-2793!\n\n#VibeTechCMD #CriacaoDeSites #WebDesign #PresencaDigital #NegociosOnline`,
     assistant_note: 'Adaptei sua fala para uma publicação no padrão VibeTech|CMD.'
@@ -1102,6 +1122,7 @@ function buildFallbackVoiceDraft(transcript, current) {
 async function interpretVoiceToSocialPost(env, transcript, current) {
   const detectedFormat = detectFormatFromSpeech(transcript, current.format || 'square');
   const detectedTheme = detectThemeFromSpeech(transcript, current.theme || 'vibetech');
+  const detectedLayout = detectLayoutFromSpeech(transcript, current.layout_style || 'padrao');
 
   if (env.AI && typeof env.AI.run === 'function') {
     try {
@@ -1110,14 +1131,20 @@ async function interpretVoiceToSocialPost(env, transcript, current) {
         'O usuário vai falar um comando em áudio (português do Brasil) pedindo para criar ou adaptar uma publicação para Instagram Feed, Instagram Stories ou Status do WhatsApp.',
         'REGRAS OBRIGATÓRIAS:',
         '1. Nunca coloque botão clicável falso para Instagram Feed — coloque o CTA detalhado na legenda (caption) direcionando para vibetechcmd.com.br, link da bio e WhatsApp (22) 99916-2793.',
-        '2. Responda EXCLUSIVAMENTE com um objeto JSON válido (sem markdown, sem ```json, sem texto fora do JSON) contendo exatamente estas chaves:',
+        '2. Escolha o melhor "layout_style":',
+        '   - "padrao": cards com 3 tópicos de benefícios;',
+        '   - "comunicado": mini texto editorial, aviso ou anúncio direto sem tópicos;',
+        '   - "vitrine_site": apresentação de site/projeto com print e marca d\'água;',
+        '   - "ferramentas": grade 2x2 apresentando 4 ferramentas, recursos ou ideias.',
+        '3. Responda EXCLUSIVAMENTE com um objeto JSON válido (sem markdown, sem ```json, sem texto fora do JSON) contendo exatamente estas chaves:',
         '   "format": "square" | "portrait" | "story" | "whatsapp_status"',
         '   "theme": "vibetech" | "emerald" | "deepspace"',
+        '   "layout_style": "padrao" | "comunicado" | "vitrine_site" | "ferramentas"',
         '   "badge": string curta em MAIÚSCULAS (máx 32 caracteres)',
         '   "title": primeira parte impactante do título (máx 38 caracteres)',
         '   "highlight": continuação do título em destaque colorido (máx 34 caracteres)',
-        '   "subtitle": texto de apoio claro e persuasivo (máx 145 caracteres)',
-        '   "bullets": array com EXATAMENTE 3 tópicos curtos de benefício (máx 62 caracteres cada)',
+        '   "subtitle": texto principal/editorial claro e persuasivo (máx 210 caracteres no estilo comunicado, ou 145 nos demais)',
+        '   "bullets": array com 3 a 4 tópicos curtos (máx 62 caracteres cada)',
         '   "caption": legenda completa para Instagram/WhatsApp com emojis moderados, detalhamento do serviço, link vibetechcmd.com.br, WhatsApp (22) 99916-2793 e 6 hashtags relevantes',
         '   "assistant_note": 1 frase curta em português confirmando o que você adaptou.'
       ].join('\n');
@@ -1127,12 +1154,13 @@ async function interpretVoiceToSocialPost(env, transcript, current) {
         estado_atual: {
           format: current.format || 'square',
           theme: current.theme || 'vibetech',
+          layout_style: current.layout_style || 'padrao',
           title: current.title || '',
-          highlight: current.highlight || '',
-          subtitle: current.subtitle || ''
+          highlight: current.highlight || ''
         },
         formato_sugerido: detectedFormat,
-        tema_sugerido: detectedTheme
+        tema_sugerido: detectedTheme,
+        estilo_sugerido: detectedLayout
       });
 
       const aiRes = await env.AI.run('@cf/meta/llama-3.1-8b-instruct', {
@@ -1140,7 +1168,7 @@ async function interpretVoiceToSocialPost(env, transcript, current) {
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt }
         ],
-        max_tokens: 700,
+        max_tokens: 750,
         temperature: 0.45
       });
 
@@ -1150,26 +1178,28 @@ async function interpretVoiceToSocialPost(env, transcript, current) {
         const parsed = JSON.parse(jsonMatch[0]);
         const validFormats = ['square', 'portrait', 'story', 'whatsapp_status'];
         const validThemes = ['vibetech', 'emerald', 'deepspace'];
+        const validLayouts = ['padrao', 'comunicado', 'vitrine_site', 'ferramentas'];
         const bullets = Array.isArray(parsed.bullets)
-          ? parsed.bullets.map((b) => String(b || '').trim()).filter(Boolean).slice(0, 3)
+          ? parsed.bullets.map((b) => String(b || '').trim()).filter(Boolean).slice(0, 4)
           : [];
 
-        if (parsed.title && bullets.length) {
+        if (parsed.title) {
           return {
             format: validFormats.includes(parsed.format) ? parsed.format : detectedFormat,
             theme: validThemes.includes(parsed.theme) ? parsed.theme : detectedTheme,
+            layout_style: validLayouts.includes(parsed.layout_style) ? parsed.layout_style : detectedLayout,
             badge: String(parsed.badge || 'VIBETECH|CMD').trim().slice(0, 42),
             title: String(parsed.title || '').trim().slice(0, 56),
             highlight: String(parsed.highlight || '').trim().slice(0, 50),
-            subtitle: String(parsed.subtitle || '').trim().slice(0, 180),
-            bullets,
+            subtitle: String(parsed.subtitle || '').trim().slice(0, 240),
+            bullets: bullets.length ? bullets : ['Design sob medida', 'Rápido no celular', 'Atendimento direto'],
             caption: String(parsed.caption || '').trim(),
             assistant_note: String(parsed.assistant_note || 'Publicação adaptada pela IA a partir do seu áudio.').trim()
           };
         }
       }
     } catch {
-      // Cai para o fallback inteligente em caso de limite ou erro transitório
+      // Fallback inteligente
     }
   }
 
@@ -1322,13 +1352,18 @@ async function generateAutoSocialDraft(env) {
     draft = { ...freshFallback, source_title: 'Curadoria VibeTech|CMD', source_url: '' };
   }
 
+  const dailyStyles = ['padrao', 'comunicado', 'ferramentas'];
+  const dayIndex = Math.floor(Date.now() / 86400000);
+  const autoLayout = dailyStyles[dayIndex % dailyStyles.length];
+  const autoTheme = dayIndex % 3 === 1 ? 'emerald' : dayIndex % 3 === 2 ? 'deepspace' : 'vibetech';
+
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   await env.DB.prepare(
     `INSERT INTO social_posts (
       id, title, highlight, badge, subtitle, bullets_json, cta, caption,
-      template_key, format, theme, source_title, source_url, is_auto, status, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'tendencia', 'square', 'vibetech', ?, ?, 1, 'novo', ?)`
+      template_key, format, theme, layout_style, source_title, source_url, is_auto, status, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'tendencia', 'square', ?, ?, ?, ?, 1, 'novo', ?)`
   )
     .bind(
       id,
@@ -1337,8 +1372,10 @@ async function generateAutoSocialDraft(env) {
       draft.badge,
       draft.subtitle,
       JSON.stringify(draft.bullets),
-      draft.cta,
+      draft.cta || '',
       draft.caption,
+      autoTheme,
+      autoLayout,
       draft.source_title || '',
       draft.source_url || '',
       now

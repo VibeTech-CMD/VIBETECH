@@ -935,6 +935,86 @@ button, input, textarea, select { font-family: inherit; }
   margin-top: 8px;
 }
 
+/* Upload de print de site + marca d'água */
+.upload-box {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px dashed rgba(0, 217, 245, .34);
+  background: rgba(5, 16, 34, .65);
+  margin-bottom: 14px;
+}
+.upload-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: .84rem;
+  color: #dce4ed;
+}
+.wm-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+  font-size: .8rem;
+  color: #a8bdd6;
+  cursor: pointer;
+}
+.wm-check input { width: 16px; height: 16px; accent-color: #00d9f5; }
+
+/* Pop-up de Permissão de Microfone */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  background: rgba(3, 7, 18, .78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+.modal-backdrop.is-hidden { display: none; }
+.modal-box {
+  width: min(460px, 100%);
+  padding: 26px 24px;
+  border-radius: 22px;
+  border: 1px solid rgba(0, 217, 245, .42);
+  background: linear-gradient(155deg, #0a1d3a, #050b18);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, .65);
+  text-align: center;
+}
+.modal-icon {
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 1.65rem;
+  background: rgba(8, 123, 255, .18);
+  border: 1px solid rgba(0, 217, 245, .42);
+}
+.modal-box h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: #f8fafc;
+}
+.modal-box p {
+  margin: 0 0 20px;
+  font-size: .88rem;
+  line-height: 1.6;
+  color: #a8bdd6;
+}
+.modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.modal-actions .btn { width: 100%; }
+
 /* Garantia de zero estouro horizontal em todos os grids do /admin */
 .split-layout > *,
 .grid-2 > *,
